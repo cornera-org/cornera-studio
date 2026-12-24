@@ -2,7 +2,8 @@ name: Release
 
 # A tag such as v0.1.0 builds the installers for the three systems and attaches
 # them to a draft release. Publishing the draft is a manual step. Started by
-# hand, it only builds them.
+# hand, it only builds them. Windows and macOS also start the program and take a
+# picture of it, as few people see it there before a release.
 on:
   push:
     tags: ["v*"]
@@ -19,9 +20,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The oldest Linux that is still supported, as programs do not run on
-        # older ones than they were built on.
-        os: [ubuntu-22.04, windows-latest, macos-latest]
+        include:
+          # The oldest Linux that is still supported, as programs do not run on
+          # older ones than they were built on.
+          - os: ubuntu-22.04
+          - os: windows-latest
+          # For Macs with processors of Apple and of Intel.
+          - os: macos-latest
+            add: x86_64-apple-darwin
+            arguments: --target universal-apple-darwin
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -31,6 +38,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev librsvg2-dev patchelf xdg-utils
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.add }}
       - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-node@v4
         with:
@@ -44,7 +53,7 @@ jobs:
       - name: Build
         working-directory: app
         shell: bash
-        run: node ../ui/node_modules/@tauri-apps/cli/tauri.js build
+        run: node ../ui/node_modules/@tauri-apps/cli/tauri.js build ${{ matrix.arguments }}
       - uses: actions/upload-artifact@v4
         with:
           name: installers-${{ runner.os }}
@@ -53,8 +62,37 @@ jobs:
             target/release/bundle/rpm/*.rpm
             target/release/bundle/appimage/*.AppImage
             target/release/bundle/nsis/*.exe
-            target/release/bundle/dmg/*.dmg
+            target/universal-apple-darwin/release/bundle/dmg/*.dmg
           if-no-files-found: error
+      - name: Start it on Windows
+        if: runner.os == 'Windows'
+        run: |
+          $setup = Get-Item target/release/bundle/nsis/*.exe
+          Start-Process $setup /S -Wait
+          $app = Start-Process "$env:LOCALAPPDATA/Cornera Studio/cornera-studio.exe" -PassThru
+          Start-Sleep 20
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $size = [Windows.Forms.Screen]::PrimaryScreen.Bounds.Size
+          $picture = New-Object Drawing.Bitmap $size.Width, $size.Height
+          [Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $size)
+          $picture.Save("$pwd/started.png")
+          if ($app.HasExited) { throw "It stopped with $($app.ExitCode)" }
+      - name: Start it on macOS
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil attach -nobrowse -mountpoint "$RUNNER_TEMP/dmg" target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          app="$RUNNER_TEMP/dmg/Cornera Studio.app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          lipo -archs "$app/Contents/MacOS/cornera-studio"
+          "$app/Contents/MacOS/cornera-studio" &
+          sleep 20
+          screencapture -x started.png
+          kill $!
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os != 'Linux'
+        with:
+          name: started-${{ runner.os }}
+          path: started.png
 
   release:
     if: github.ref_type == 'tag'
@@ -63,6 +101,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
+          pattern: installers-*
           path: installers
           merge-multiple: true
       - name: Draft

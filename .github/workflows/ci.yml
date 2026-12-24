@@ -13,8 +13,8 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # Runners for Windows and macOS are billed at a multiple of this one, so they
-  # only build releases. Start that workflow by hand to try them.
+  # Windows and macOS only build releases, which takes longer. Start that
+  # workflow by hand to try them.
   check:
     runs-on: ubuntu-latest
     steps:
