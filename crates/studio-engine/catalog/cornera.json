@@ -1,0 +1,19 @@
+{
+  "fields": {
+    "*.time": { "unit": "ms" },
+    "gps.spd": { "channel": "speed" },
+    "gps.hdg": { "channel": "heading" },
+    "gps.alt": { "channel": "altitude" },
+    "gps.sat": { "channel": "satellites" },
+    "gps.fix": { "channel": "fix" },
+    "imu.ax": { "channel": "accel_x" },
+    "imu.ay": { "channel": "accel_y" },
+    "imu.az": { "channel": "accel_z" },
+    "imu.gx": { "channel": "turn_x" },
+    "imu.gy": { "channel": "turn_y" },
+    "imu.gz": { "channel": "turn_z" },
+    "obd.speed": { "channel": "wheel_speed" },
+    "lap.lap_delta_ms": { "unit": "ms" }
+  },
+  "devices": [{ "service": "_cornera-mt4._tcp", "port": 8443, "protocol": "cornera-lan-1" }]
+}

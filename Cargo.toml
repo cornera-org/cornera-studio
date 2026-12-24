@@ -1,0 +1,47 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+authors = ["Cornera"]
+repository = "https://github.com/cornera-org/cornera-studio"
+publish = false
+
+[workspace.dependencies]
+studio-engine = { path = "crates/studio-engine" }
+studio-link = { path = "crates/studio-link" }
+studio-service = { path = "crates/studio-service" }
+
+crc32fast = "1.5"
+log = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+thiserror = "2"
+tokio = { version = "1", features = ["fs", "io-util", "macros", "rt", "sync", "time"] }
+ts-rs = { version = "12", features = ["no-serde-warnings", "serde-json-impl"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+cast_lossless = "warn"
+cloned_instead_of_copied = "warn"
+dbg_macro = "warn"
+redundant_closure_for_method_calls = "warn"
+semicolon_if_nothing_returned = "warn"
+todo = "warn"
+uninlined_format_args = "warn"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true
+
+# Reading recordings is slow without optimisation, also in tests.
+[profile.dev.package.studio-engine]
+opt-level = 2

@@ -1,0 +1,37 @@
+//! What Cornera Studio knows about recordings: reading them, cutting laps,
+//! lining laps up along the track, statistics and calculated channels.
+//!
+//! Nothing here touches the network or the screen.
+
+pub mod avro;
+pub mod catalog;
+pub mod channel;
+pub mod corners;
+pub mod example;
+pub mod export;
+pub mod foreign;
+pub mod geo;
+pub mod grid;
+pub mod laps;
+pub mod lean;
+pub mod maths;
+pub mod session;
+pub mod stats;
+pub mod track;
+pub mod units;
+
+pub use catalog::Catalog;
+pub use channel::Channel;
+pub use laps::Lap;
+pub use session::Session;
+pub use track::Track;
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("not a recording that this program can read")]
+    NotARecording,
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+}
+
+pub type Result<T, E = Error> = std::result::Result<T, E>;

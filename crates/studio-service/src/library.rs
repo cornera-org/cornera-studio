@@ -1,0 +1,496 @@
+//! The sessions on this computer. Each has a folder with its files as they
+//! came, and next to them `session.json` with what people add and what this
+//! program worked out.
+
+use crate::store::{self, check_id, lock};
+use crate::tracks::Tracks;
+use crate::{Error, Result};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
+use std::fs::{self, File};
+use std::io::{self, BufWriter};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::{SystemTime, UNIX_EPOCH};
+use studio_engine::catalog::Converter;
+use studio_engine::{Catalog, Lap, Session, foreign};
+use zip::write::SimpleFileOptions;
+use zip::{CompressionMethod, ZipArchive, ZipWriter};
+
+/// A new one makes every summary come again.
+const SUMMARY: u32 = 1;
+const ABOUT: &str = "session.json";
+const FILES: &str = "files";
+/// Of the archives that this program makes. Inside, it is an ordinary zip.
+pub const ARCHIVE: &str = "zip";
+/// How much two sources may differ on a lap time and still mean the same lap.
+const SAME_LAP: f64 = 0.1;
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct About {
+    pub name: String,
+    pub notes: String,
+    pub vehicle: Option<String>,
+    /// Unix time in seconds.
+    pub created: f64,
+    /// The logger that it comes from, if that is known.
+    pub device: Option<String>,
+    /// As the logger timed them: start and end, in seconds since the beginning.
+    pub laps: Vec<(f64, f64)>,
+    pub summary: Option<Summary>,
+}
+
+/// So that the list of sessions does not have to open them.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Summary {
+    version: u32,
+    /// In seconds.
+    pub duration: f64,
+    /// In metres.
+    pub distance: f64,
+    /// In km/h.
+    pub top_speed: Option<f64>,
+    pub track: Option<String>,
+    pub laps: Vec<Lap>,
+}
+
+pub struct Library {
+    path: PathBuf,
+    sessions: Mutex<BTreeMap<String, About>>,
+}
+
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct Imported {
+    pub added: Vec<String>,
+    /// Already in the library.
+    pub known: Vec<String>,
+    /// Names of files that nobody can read.
+    pub failed: Vec<String>,
+}
+
+impl Library {
+    pub fn open(path: PathBuf) -> Result<Self> {
+        fs::create_dir_all(&path)?;
+        let mut sessions = BTreeMap::new();
+        for entry in fs::read_dir(&path)?.flatten() {
+            let about = store::read(&entry.path().join(ABOUT));
+            if let (Some(id), Some(about)) = (entry.file_name().to_str(), about) {
+                sessions.insert(id.to_owned(), about);
+            }
+        }
+        Ok(Self {
+            path,
+            sessions: Mutex::new(sessions),
+        })
+    }
+
+    pub fn all(&self) -> Vec<(String, About)> {
+        let sessions = lock(&self.sessions);
+        sessions
+            .iter()
+            .map(|(id, it)| (id.clone(), it.clone()))
+            .collect()
+    }
+
+    pub fn get(&self, id: &str) -> Result<About> {
+        lock(&self.sessions).get(id).cloned().ok_or(Error::NotFound)
+    }
+
+    pub fn has(&self, id: &str) -> bool {
+        lock(&self.sessions).contains_key(id)
+    }
+
+    /// Where its recordings are.
+    pub fn files(&self, id: &str) -> PathBuf {
+        self.path.join(id).join(FILES)
+    }
+
+    pub fn change(&self, id: &str, change: impl FnOnce(&mut About)) -> Result<()> {
+        let mut sessions = lock(&self.sessions);
+        let about = sessions.get_mut(id).ok_or(Error::NotFound)?;
+        change(about);
+        store::write(&self.path.join(id).join(ABOUT), about)
+    }
+
+    pub fn delete(&self, id: &str) -> Result<()> {
+        if lock(&self.sessions).remove(id).is_none() {
+            return Err(Error::NotFound);
+        }
+        fs::remove_dir_all(self.path.join(id))?;
+        Ok(())
+    }
+
+    /// Takes a session whose files are in place, and looks at it.
+    pub fn add(&self, id: &str, about: About, catalog: &Catalog, tracks: &Tracks) -> Result<()> {
+        check_id(id)?;
+        let session = Session::open(&self.files(id), catalog)?;
+        lock(&self.sessions).insert(id.to_owned(), about);
+        self.summarize(id, &session, tracks).map(|_| ())
+    }
+
+    /// Works out what the list shows. A track that is not known yet is learned.
+    pub fn summarize(&self, id: &str, session: &Session, tracks: &Tracks) -> Result<Summary> {
+        let about = self.get(id)?;
+        let given: Vec<Lap> = numbered(&about.laps, session.end());
+        let path = session.path();
+        let found = path.as_ref().and_then(|it| tracks.recognize(it, &given));
+        let (track, laps) = match found {
+            Some((track, cut)) => (Some(track), agree(&given, cut)),
+            None => (None, given),
+        };
+        let top_speed = session.speed().and_then(|speed| {
+            let values = speed.values.iter().copied().filter(|it| !it.is_nan());
+            values.reduce(f64::max)
+        });
+        let summary = Summary {
+            version: SUMMARY,
+            duration: session.end(),
+            distance: path.map_or(0.0, |it| it.length()),
+            top_speed,
+            track,
+            laps,
+        };
+        self.change(id, |it| {
+            if it.created == 0.0 {
+                it.created = session.created.unwrap_or(0.0);
+            }
+            it.summary = Some(summary.clone());
+        })?;
+        Ok(summary)
+    }
+
+    /// The ones whose summary is missing, from an older version, or for a track
+    /// that is gone.
+    pub fn stale(&self, tracks: &Tracks) -> Vec<String> {
+        let fresh = |it: &About| {
+            it.summary.as_ref().is_some_and(|it| {
+                it.version == SUMMARY && it.track.as_ref().is_none_or(|it| tracks.has(it))
+            })
+        };
+        let sessions = lock(&self.sessions);
+        let stale = sessions.iter().filter(|(_, it)| !fresh(it));
+        stale.map(|(id, _)| id.clone()).collect()
+    }
+
+    /// Copies recordings of any kind into the library: files, folders with one
+    /// or many sessions, and archives of them.
+    pub fn import(&self, paths: &[PathBuf], catalog: &Catalog, tracks: &Tracks) -> Imported {
+        let mut imported = Imported::default();
+        for path in paths {
+            if self
+                .import_one(path, catalog, tracks, &mut imported)
+                .is_err()
+            {
+                let name = path.file_name().unwrap_or(path.as_os_str());
+                imported.failed.push(name.to_string_lossy().into_owned());
+            }
+        }
+        imported
+    }
+
+    fn import_one(
+        &self,
+        path: &Path,
+        catalog: &Catalog,
+        tracks: &Tracks,
+        imported: &mut Imported,
+    ) -> Result<()> {
+        let extension = path
+            .extension()
+            .map(|it| it.to_string_lossy().to_lowercase());
+        let extension = extension.unwrap_or_default();
+        let converter = catalog
+            .converters
+            .iter()
+            .find(|it| it.extensions.contains(&extension));
+        if path.is_dir() {
+            let mut found = Vec::new();
+            recordings(path, &mut found)?;
+            if found.is_empty() {
+                return Err(Error::NotARecording);
+            }
+            for files in found {
+                self.take(&files, catalog, tracks, imported)?;
+            }
+            Ok(())
+        } else if extension == ARCHIVE {
+            let folder = self.workspace()?;
+            ZipArchive::new(File::open(path)?)?.extract(&folder.0)?;
+            self.import_one(&folder.0, catalog, tracks, imported)
+        } else if let Some(converter) = converter {
+            let folder = self.workspace()?;
+            convert(converter, path, &folder.0)?;
+            self.take(std::slice::from_ref(&folder.0), catalog, tracks, imported)
+        } else {
+            self.take(&[path.to_owned()], catalog, tracks, imported)
+        }
+    }
+
+    /// Copies one session.
+    fn take(
+        &self,
+        files: &[PathBuf],
+        catalog: &Catalog,
+        tracks: &Tracks,
+        imported: &mut Imported,
+    ) -> Result<()> {
+        let folder = self.workspace()?;
+        let inside = folder.0.join(FILES);
+        fs::create_dir_all(&inside)?;
+        for from in files {
+            if from.is_dir() {
+                copy(from, &inside)?;
+            } else {
+                let name = from.file_name().ok_or(Error::NotARecording)?;
+                fs::copy(from, inside.join(name))?;
+            }
+        }
+        // One of this program's own archives brings what people wrote, too.
+        let own = files[0].ancestors().skip(1).take(2).find_map(|it| {
+            let id = it.file_name()?.to_str().filter(|it| check_id(it).is_ok())?;
+            Some((id.to_owned(), store::read::<About>(&it.join(ABOUT))?))
+        });
+        let (id, mut about) = own.map_or((None, About::default()), |(id, it)| (Some(id), it));
+        let session = Session::open(&inside, catalog)?;
+        if about.created == 0.0 {
+            about.created = session.created.unwrap_or_else(|| modified(&files[0]));
+        }
+        if about.name.is_empty() && files[0].is_file() {
+            let name = files[0].file_stem().unwrap_or_default();
+            // A number is the name of a part, not of a session.
+            about.name = Some(name.to_string_lossy().into_owned())
+                .filter(|it| it.parse::<u64>().is_err())
+                .unwrap_or_default();
+        }
+        let id = match id {
+            Some(id) => id,
+            None => format!("{}_{}", date(about.created), fingerprint(&inside)?),
+        };
+        if self.has(&id) {
+            imported.known.push(id);
+            return Ok(());
+        }
+        fs::rename(&folder.0, self.path.join(&id))?;
+        lock(&self.sessions).insert(id.clone(), about);
+        self.summarize(&id, &session, tracks)?;
+        imported.added.push(id);
+        Ok(())
+    }
+
+    /// A folder on the same disk that is gone afterwards.
+    fn workspace(&self) -> Result<Workspace> {
+        let now = SystemTime::now().duration_since(UNIX_EPOCH);
+        let name = format!(".new-{}", now.unwrap_or_default().as_nanos());
+        let path = self.path.join(name);
+        fs::create_dir_all(&path)?;
+        Ok(Workspace(path))
+    }
+
+    /// Writes sessions into one archive, with everything that belongs to them.
+    pub fn export(&self, ids: &[String], to: &Path) -> Result<()> {
+        let mut archive = ZipWriter::new(BufWriter::new(File::create(to)?));
+        for id in ids {
+            self.get(id)?;
+            put(&mut archive, &self.path.join(id), id)?;
+        }
+        archive.finish()?;
+        Ok(())
+    }
+}
+
+struct Workspace(PathBuf);
+
+impl Drop for Workspace {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn put(archive: &mut ZipWriter<BufWriter<File>>, folder: &Path, name: &str) -> Result<()> {
+    for entry in fs::read_dir(folder)? {
+        let path = entry?.path();
+        let inside = format!(
+            "{name}/{}",
+            path.file_name().unwrap_or_default().to_string_lossy()
+        );
+        if path.is_dir() {
+            put(archive, &path, &inside)?;
+            continue;
+        }
+        // Blocks of Avro are compressed already.
+        let packed = path
+            .extension()
+            .is_some_and(|it| it == "ocf" || it == "avro");
+        let method = if packed {
+            CompressionMethod::Stored
+        } else {
+            CompressionMethod::Deflated
+        };
+        let options = SimpleFileOptions::default()
+            .compression_method(method)
+            .large_file(path.metadata()?.len() >= u64::from(u32::MAX));
+        archive.start_file(inside, options)?;
+        io::copy(&mut File::open(&path)?, archive)?;
+    }
+    Ok(())
+}
+
+/// The outermost folders that are one session each: with streams in them, or in
+/// their own folders. Files of other programs are sessions of their own.
+fn recordings(folder: &Path, found: &mut Vec<Vec<PathBuf>>) -> Result<()> {
+    let mut entries: Vec<PathBuf> = fs::read_dir(folder)?
+        .map(|it| Ok(it?.path()))
+        .collect::<io::Result<_>>()?;
+    entries.sort();
+    let stream = |it: &PathBuf| it.extension().is_some_and(|it| it == "ocf" || it == "avro");
+    let streams = |it: &PathBuf| {
+        let inside = fs::read_dir(it).into_iter().flatten().flatten();
+        it.is_dir() && inside.map(|it| it.path()).any(|it| stream(&it))
+    };
+    if entries.iter().any(|it| stream(it) || streams(it)) {
+        found.push(vec![folder.to_owned()]);
+        return Ok(());
+    }
+    for path in entries {
+        if path.is_dir() {
+            recordings(&path, found)?;
+        } else if foreign::reads(&path) {
+            found.push(vec![path]);
+        }
+    }
+    Ok(())
+}
+
+fn copy(from: &Path, to: &Path) -> Result<()> {
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
+        let path = entry?.path();
+        let target = to.join(path.file_name().unwrap_or_default());
+        if path.is_dir() {
+            copy(&path, &target)?;
+        } else if path.file_name().is_some_and(|it| it != ABOUT) {
+            fs::copy(&path, target)?;
+        }
+    }
+    Ok(())
+}
+
+/// Lets another program read what this one cannot. The original stays next to
+/// what it makes.
+fn convert(converter: &Converter, input: &Path, folder: &Path) -> Result<()> {
+    let name = input.file_name().ok_or(Error::NotARecording)?;
+    let copy = folder.join(name);
+    fs::copy(input, &copy)?;
+    let output = copy.with_extension(&converter.output);
+    let fill = |part: &String| {
+        part.replace("{input}", &copy.to_string_lossy())
+            .replace("{output}", &output.to_string_lossy())
+    };
+    let mut parts = converter.command.iter().map(fill);
+    let program = parts.next().ok_or(Error::Converter)?;
+    let done = std::process::Command::new(program)
+        .args(parts)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|_| Error::Converter)?;
+    if done.status.success() && output.exists() {
+        Ok(())
+    } else {
+        Err(Error::Converter)
+    }
+}
+
+fn numbered(laps: &[(f64, f64)], end: f64) -> Vec<Lap> {
+    let good = laps
+        .iter()
+        .filter(|(start, stop)| stop > start && *stop <= end + 1.0);
+    good.zip(1..)
+        .map(|(&(start, end), number)| Lap { number, start, end })
+        .collect()
+}
+
+/// The logger's laps, if they are the same ones, so that everybody shows the
+/// same times.
+fn agree(given: &[Lap], cut: Vec<Lap>) -> Vec<Lap> {
+    let same = |(a, b): (&Lap, &Lap)| {
+        (a.start - b.start).abs() < SAME_LAP && (a.end - b.end).abs() < SAME_LAP
+    };
+    if given.len() == cut.len() && given.iter().zip(&cut).all(same) {
+        given.to_vec()
+    } else {
+        cut
+    }
+}
+
+fn modified(path: &Path) -> f64 {
+    let time = path.metadata().and_then(|it| it.modified()).ok();
+    time.and_then(|it| it.duration_since(UNIX_EPOCH).ok())
+        .map_or(0.0, |it| it.as_secs_f64())
+}
+
+/// The same for the same files, wherever they come from.
+fn fingerprint(folder: &Path) -> Result<String> {
+    fn add(hash: &mut Sha256, folder: &Path) -> io::Result<()> {
+        let mut entries: Vec<PathBuf> = fs::read_dir(folder)?
+            .map(|it| Ok(it?.path()))
+            .collect::<io::Result<_>>()?;
+        entries.sort();
+        for path in entries {
+            hash.update(path.file_name().unwrap_or_default().as_encoded_bytes());
+            if path.is_dir() {
+                add(hash, &path)?;
+            } else {
+                hash.update(fs::read(&path)?);
+            }
+        }
+        Ok(())
+    }
+    let mut hash = Sha256::new();
+    add(&mut hash, folder)?;
+    Ok(short(hash))
+}
+
+pub fn short(hash: Sha256) -> String {
+    let hash = hash.finalize();
+    hash[..6].iter().map(|it| format!("{it:02x}")).collect()
+}
+
+/// Such as "2026-12-24", for the names of folders.
+pub fn date(unix: f64) -> String {
+    // From days to a date, by Howard Hinnant (public domain).
+    let days = (unix / 86400.0).floor() as i64 + 719_468;
+    let era = days.div_euclid(146_097);
+    let day_of_era = days.rem_euclid(146_097);
+    let year_of_era =
+        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let part = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * part + 2) / 5 + 1;
+    let month = if part < 10 { part + 3 } else { part - 9 };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dates() {
+        assert_eq!(date(0.0), "1970-01-01");
+        assert_eq!(date(951_782_400.0), "2000-02-29");
+        assert_eq!(date(1_798_070_400.0), "2026-12-24");
+    }
+
+    #[test]
+    fn prefers_the_laps_of_the_logger() {
+        let laps = |shift: f64| numbered(&[(10.0 + shift, 80.0), (80.0, 150.0 + shift)], 1000.0);
+        assert_eq!(agree(&laps(0.05), laps(0.0)), laps(0.05));
+        assert_eq!(agree(&laps(0.5), laps(0.0)), laps(0.0));
+        assert_eq!(agree(&[], laps(0.0)), laps(0.0));
+    }
+}

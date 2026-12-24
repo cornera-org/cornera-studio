@@ -1,0 +1,49 @@
+# AGENTS.md — cornera-studio
+
+Desktop analysis of logger recordings. Rust workspace with a React interface in a
+Tauri window; see `README.md` for the parts and the data folder.
+
+## Build and check
+
+```sh
+just setup   # once: npm packages and Git hooks
+just test    # Rust and interface tests; no device needed
+just lint    # rustfmt, clippy, Biome and tsc, as in CI
+just types   # after changing a Rust type that the interface sees
+just web     # the interface in a browser, with the real service behind it
+```
+
+The pre-commit hooks run the same checks.
+
+## Rules
+
+- **Nothing about a product in the code.** Channel names, units, services, ports
+  and formats of loggers go into `crates/studio-engine/catalog/*.json`
+  (`docs/catalogs.md`). The interface says "device" or "logger".
+- **Recordings stay as they came.** Files are copied into the library and never
+  converted or changed. What is worked out goes into `session.json`, and has to
+  be possible to work out again (`SUMMARY` in `library.rs`).
+- `studio-engine` has no network, no interface and no global state. Behaviour
+  goes there or into `studio-service`, not into `app/` or React.
+- The service is the only thing that the interface talks to. Requests and
+  replies are Rust types; `ui/src/service/types.ts` is generated, never edited.
+- Values in SI or in the recording's unit stay inside of Rust. The service sends
+  what is shown, so the interface never converts units.
+- Compare laps by place along the track's line (`track.rs`), not by the distance
+  that each lap drove.
+- Lap times must match those of the loggers: `tests/laps.rs` has the values of
+  core-app-logger for the same recording.
+
+## Speed
+
+- The interface gets a whole lap of a channel once and keeps it. Zoom, pan and
+  the cursor never ask the service.
+- Draw a canvas only when something on it changed, through
+  `ui/src/plot/frame.ts`. The cursor is a DOM element of its own and must not
+  redraw plots. Only the open worksheet is mounted.
+- Get what is likely to be next while nothing else happens (`ui/src/service/ahead.ts`).
+
+## Text
+
+Short and precise, in English and French (`ui/src/i18n`). Values are larger than
+words. A formula mistake tells where and what, not that something failed.
