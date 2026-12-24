@@ -316,6 +316,11 @@ input[type="checkbox"] {
   font-size: 11px;
 }
 
+a {
+  justify-self: start;
+  color: inherit;
+}
+
 .quiet {
   color: var(--muted);
   font-size: 13px;
@@ -599,6 +604,14 @@ kbd {
 
 .group th:nth-child(1) {
   width: 34%;
+}
+
+.group th:last-child {
+  width: 46px;
+}
+
+.group td:last-child {
+  padding: 0 4px 0 0;
 }
 
 .group .name {
@@ -1157,4 +1170,147 @@ kbd {
 
 .functions button:hover {
   background: var(--raised);
+}
+
+/* Tablets held upright, and phones: one thing below the other. The app's own
+ * window never gets that narrow. */
+
+@media (width < 900px) {
+  .app {
+    grid-template: calc(var(--press) + 14px) minmax(0, 1fr) auto / minmax(0, 1fr);
+  }
+
+  .app > nav {
+    grid-row: 3;
+    flex-direction: row;
+    padding: 4px 6px;
+    border-top: 1px solid var(--line);
+    border-right: 0;
+  }
+
+  .app > nav button {
+    flex: 1;
+    min-width: 0;
+    padding: 6px 0 5px;
+    font-size: 11px;
+  }
+
+  .app > nav button:last-child {
+    margin-top: 0;
+  }
+
+  .status,
+  .wide-only {
+    display: none;
+  }
+
+  .notice {
+    bottom: 70px;
+    width: max-content;
+  }
+
+  .library,
+  .laps,
+  .pair {
+    display: block;
+    overflow: hidden auto;
+  }
+
+  .library > .panel:nth-child(n),
+  .laps > .panel,
+  .pair > .panel:nth-child(n) {
+    border: 0;
+    overflow: visible;
+  }
+
+  .laps > .panel,
+  .pair > .panel:first-child {
+    max-height: 34svh;
+    border-bottom: 1px solid var(--line);
+    overflow: hidden auto;
+  }
+
+  .sheet,
+  .split,
+  .split > .part,
+  .tile {
+    height: auto;
+  }
+
+  .split {
+    flex-direction: column;
+  }
+
+  .split > .part,
+  .tile > .body {
+    flex: none;
+  }
+
+  .panel .row {
+    flex-wrap: wrap;
+  }
+
+  /* Fingers scroll up and down, and do everything else sideways. */
+  .surface {
+    touch-action: pan-y;
+  }
+
+  .tile > .body:has(> .surface) {
+    height: 46svh;
+    min-height: 240px;
+  }
+
+  .tile > .body:has(.pane:nth-child(4)) {
+    height: 84svh;
+    min-height: 480px;
+  }
+
+  .tile > .body:has(> .values, > .summary) {
+    height: 84px;
+  }
+
+  .tile > .body:has(> .empty) {
+    min-height: 120px;
+  }
+
+  .trackedit {
+    grid-template: 46svh auto auto / minmax(0, 1fr);
+  }
+
+  .trackedit > .places {
+    grid-area: auto;
+  }
+}
+
+@media (width < 600px) {
+  .brand > span {
+    display: none;
+  }
+
+  .brand {
+    margin-right: 4px;
+  }
+
+  /* Nobody drops files on a phone. */
+  .dropzone {
+    padding: 0;
+    border: 0;
+  }
+
+  .dropzone > span {
+    display: none;
+  }
+
+  /* When, how many laps, and the best one. */
+  .group :is(th, td):nth-child(n + 4):not(:last-child) {
+    display: none;
+  }
+
+  .group :is(th, td) {
+    padding-inline: 6px;
+  }
+
+  .group th:nth-child(1) {
+    width: 50%;
+  }
 }

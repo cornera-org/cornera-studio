@@ -53,7 +53,8 @@ export interface Studio {
   extensions: string[];
   /** Servers of images that there is a key for. */
   keys: string[];
-  folder: string;
+  /** Nothing if a browser keeps the data. */
+  folder: string | null;
   settings: Settings;
   /** Sessions that were opened, with all of their laps and channels. */
   details: Record<string, SessionDetail>;
@@ -86,7 +87,7 @@ const NO_CATALOG: Catalog = {
 const SETTINGS: Settings = {
   theme: "system",
   language: null,
-  touch: false,
+  touch: globalThis.matchMedia?.("(pointer: coarse)").matches ?? false,
   satellite: false,
   updates: true,
   workbook: "main",

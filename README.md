@@ -2,7 +2,7 @@
 
 Analysis of recordings from data loggers, for motorcycles and cars: laps, traces,
 track map, corner by corner comparison and calculated channels. For Linux,
-Windows and macOS, with a mouse or a touch screen.
+Windows and macOS, with a mouse or a touch screen, and as a web page.
 
 - Reads the recordings of Cornera's loggers as they are, over the network or
   from a folder, and also AiM's XRK and XRZ files, CSV (such as from RaceStudio,
@@ -36,6 +36,17 @@ From the [releases](https://github.com/cornera-org/studio/releases):
 | Fedora | `…x86_64.rpm` |
 | Other Linux | `…amd64.AppImage`. Make it executable, then start it. |
 
+### As a web page
+
+`just page` puts Studio into `ui/dist-web`: files that any web server can offer,
+in any folder, over HTTPS. There is no server behind it. Recordings are analysed
+and kept in the browser and go nowhere else. Once it was open, it also opens
+without a network, and on a phone or tablet it can be put on the home screen.
+
+It does all that the app does, except for what needs the local network: finding
+loggers and copying from them. A browser may delete what a page keeps, so export
+what matters.
+
 ## Data
 
 Everything is plain files in the app's data folder (Settings shows where):
@@ -62,6 +73,7 @@ just dev     # run it
 just test    # all tests that need no logger
 just lint    # what CI checks
 just build   # installers for this system
+just page    # the web page, or `just show-page` to try it
 ```
 
 `tools/simulator.sh` tests pairing, copying and receiving with a
@@ -77,6 +89,7 @@ a real one. CI does that, too.
 | `crates/studio-service` | The library, open sessions, documents. Takes requests, gives replies. |
 | `ui/` | The interface: React, with plots on canvas. |
 | `app/` | The window (Tauri) that connects the two. |
+| `crates/studio-web`, `ui/web/` | The web page that connects the two: the same service as WebAssembly, and the small system it runs on. |
 
 A tag such as `v0.1.0` builds the installers and puts them into a draft release.
 

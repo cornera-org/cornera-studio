@@ -89,7 +89,7 @@ mod tests {
 
     #[test]
     fn unpacks_what_a_logger_packed() {
-        let packed = crate::unhex(PACKED).unwrap();
+        let packed = crate::network::unhex(PACKED).unwrap();
         assert_eq!(unpack(&packed).as_deref(), Some(&b"a recording"[..]));
         for end in 0..packed.len() {
             assert_eq!(unpack(&packed[..end]), None, "{end}");

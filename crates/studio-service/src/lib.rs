@@ -34,6 +34,8 @@ pub use types::definitions;
 
 /// Of this computer, for devices.
 const NAME: &str = "Cornera Studio";
+/// A page has no way to devices, and no folders that people know.
+const IN_BROWSER: bool = cfg!(target_family = "wasm");
 
 #[derive(Clone, Debug, thiserror::Error, Serialize)]
 #[serde(tag = "kind", content = "detail", rename_all = "snake_case")]
@@ -301,8 +303,8 @@ pub struct Start {
     pub extensions: Vec<String>,
     /// The servers of images that the user has a key for.
     pub keys: Vec<String>,
-    /// Where all data is.
-    pub folder: String,
+    /// Where all data is. Nothing in a browser, which keeps it somewhere.
+    pub folder: Option<String>,
 }
 
 #[derive(Debug)]
@@ -371,7 +373,12 @@ fn read_catalog(folder: &Path) -> Catalog {
         .iter()
         .filter_map(|it| std::fs::read_to_string(it).ok())
         .collect();
-    Catalog::load(texts.iter().map(String::as_str)).0
+    let mut catalog = Catalog::load(texts.iter().map(String::as_str)).0;
+    if IN_BROWSER {
+        catalog.devices.clear();
+        catalog.receiver = None;
+    }
+    catalog
 }
 
 impl Service {
@@ -395,17 +402,25 @@ impl Service {
             shelf: Shelf::default(),
             path,
         });
-        let behind = Arc::downgrade(&service);
-        std::thread::spawn(move || {
-            if let Some(service) = behind.upgrade() {
-                if let Some(kind) = &service.catalog().receiver {
-                    service.receiving.start(kind, &service);
-                    service.tell_receiver();
+        if !IN_BROWSER {
+            let behind = Arc::downgrade(&service);
+            std::thread::spawn(move || {
+                if let Some(service) = behind.upgrade() {
+                    service.catch_up();
                 }
-                service.refresh();
-            }
-        });
+            });
+        }
         Ok(service)
+    }
+
+    /// What can wait until the window is there. A browser has no threads that
+    /// could do it meanwhile, so the page asks for it.
+    pub fn catch_up(self: &Arc<Self>) {
+        if let Some(kind) = &self.catalog().receiver {
+            self.receiving.start(kind, self);
+            self.tell_receiver();
+        }
+        self.refresh();
     }
 
     /// Does what was asked for. It may take a while, so ask from a thread that
@@ -504,7 +519,7 @@ impl Service {
             receiver: self.receiver(),
             keys: self.images.known(),
             catalog: Catalog::clone(&catalog),
-            folder: self.path.to_string_lossy().into_owned(),
+            folder: (!IN_BROWSER).then(|| self.path.to_string_lossy().into_owned()),
         }
     }
 

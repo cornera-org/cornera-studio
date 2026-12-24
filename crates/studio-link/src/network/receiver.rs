@@ -3,7 +3,8 @@
 //! this computer's own, and a key. The logger learns both from a code that its
 //! phone app scans.
 
-use crate::{Error, Result, cornera_lan, hex, pack, random, unhex};
+use super::{cornera_lan, pack, unhex};
+use crate::{Arrival, Error, Result, Shelf, hex, random};
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::body::{Bytes, Incoming};
 use hyper::header::{AUTHORIZATION, CONTENT_TYPE};
@@ -106,35 +107,6 @@ fn own_address() -> Ipv4Addr {
     find().unwrap_or(Ipv4Addr::LOCALHOST)
 }
 
-/// A recording that is on this computer now, or a new part of it.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Arrival {
-    pub device: String,
-    /// Of all that this device ever made.
-    pub id: String,
-    /// Unix time in seconds.
-    pub created: f64,
-    pub name: String,
-    /// Start and end, in seconds since it began.
-    pub laps: Vec<(f64, f64)>,
-    /// Something came since the last time, or since this program started.
-    pub new: bool,
-}
-
-/// Where recordings go.
-pub trait Shelf: Send + Sync + 'static {
-    /// The folder for the files of a recording. Nothing means that it is not
-    /// wanted.
-    fn folder(&self, device: &str, id: &str, created: f64) -> Option<PathBuf>;
-
-    /// All of its files are there. The device believes that it is safe here
-    /// once this is done.
-    fn arrived(&self, arrival: Arrival) -> io::Result<()>;
-
-    /// A device asked, which it does before it sends anything.
-    fn heard(&self, device: &str);
-}
-
 /// Receives for as long as it exists.
 pub struct Receiver {
     stop: Option<oneshot::Sender<()>>,
@@ -182,6 +154,9 @@ impl Receiver {
             announced: announce(service, port, name, &identity.fingerprint()),
         })
     }
+
+    /// The file that is arriving finishes first.
+    pub fn stop(self) {}
 }
 
 impl Drop for Receiver {

@@ -3,19 +3,15 @@
 //! how to talk to them, by the name of a protocol. Images for maps come through
 //! here, too.
 
-mod cornera_lan;
-mod finder;
-mod pack;
-mod pinned;
-mod receiver;
-pub mod web;
+/// Web pages only have a small part of it.
+#[cfg_attr(target_family = "wasm", path = "browser.rs")]
+mod network;
 
-pub use finder::Finder;
-pub use receiver::{Arrival, Identity, Receiver, Shelf};
+pub use network::{Finder, Identity, Receiver, open, pair, web};
 
 use serde::{Deserialize, Serialize};
 use std::ops::ControlFlow;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Where a device is, and how to talk to it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -75,6 +71,35 @@ impl RemoteFile {
     }
 }
 
+/// A recording that is on this computer now, or a new part of it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Arrival {
+    pub device: String,
+    /// Of all that this device ever made.
+    pub id: String,
+    /// Unix time in seconds.
+    pub created: f64,
+    pub name: String,
+    /// Start and end, in seconds since it began.
+    pub laps: Vec<(f64, f64)>,
+    /// Something came since the last time, or since this program started.
+    pub new: bool,
+}
+
+/// Where recordings go.
+pub trait Shelf: Send + Sync + 'static {
+    /// The folder for the files of a recording. Nothing means that it is not
+    /// wanted.
+    fn folder(&self, device: &str, id: &str, created: f64) -> Option<PathBuf>;
+
+    /// All of its files are there. The device believes that it is safe here
+    /// once this is done.
+    fn arrived(&self, arrival: Arrival) -> std::io::Result<()>;
+
+    /// A device asked, which it does before it sends anything.
+    fn heard(&self, device: &str);
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("the device cannot be reached")]
@@ -120,28 +145,6 @@ pub trait Link: Send + Sync {
     ) -> Result<()>;
 }
 
-pub fn open(place: &Place, access: &Access) -> Result<Box<dyn Link>> {
-    match place.protocol.as_str() {
-        cornera_lan::NAME => Ok(Box::new(cornera_lan::Client::open(place, access)?)),
-        other => Err(Error::UnknownProtocol(other.to_owned())),
-    }
-}
-
-/// Asks a device to let this computer in. Gets the code to compare with the one
-/// on the device, and waits until someone has. Gives the device's own name, too:
-/// a place that somebody typed only has its address.
-pub fn pair(
-    place: &Place,
-    id: &str,
-    name: &str,
-    show_code: &mut dyn FnMut(&str),
-) -> Result<(String, Access)> {
-    match place.protocol.as_str() {
-        cornera_lan::NAME => cornera_lan::pair(place, id, name, show_code),
-        other => Err(Error::UnknownProtocol(other.to_owned())),
-    }
-}
-
 /// A name for this computer that nobody can guess.
 pub fn new_id() -> String {
     hex(&random::<16>())
@@ -155,10 +158,4 @@ fn random<const SIZE: usize>() -> [u8; SIZE] {
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|it| format!("{it:02x}")).collect()
-}
-
-fn unhex(text: &str) -> Option<Vec<u8>> {
-    let digit = |it: u8| char::from(it).to_digit(16).map(|it| it as u8);
-    let pair = |it: &[u8]| Some(digit(it[0])? << 4 | digit(*it.get(1)?)?);
-    text.as_bytes().chunks(2).map(pair).collect()
 }

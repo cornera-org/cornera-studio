@@ -6,7 +6,7 @@ import { Field, TextInput } from "../parts/fields.tsx";
 import { Icon } from "../parts/icons.tsx";
 import { Dialog, openMenu } from "../parts/menu.tsx";
 import { ahead } from "../service/ahead.ts";
-import { ask, onDrop, pick, reasonOf, saveAs } from "../service/client.ts";
+import { ask, browse, onDrop, pick, reasonOf, saveAs } from "../service/client.ts";
 import type { DeviceInfo, RemoteInfo, SessionInfo } from "../service/types.ts";
 import { record } from "../state/laps.ts";
 import {
@@ -24,6 +24,8 @@ import {
 import { useLook } from "../tiles/hooks.ts";
 import { clockText, dayText, trackName } from "./names.ts";
 import { ReceiverCard } from "./receiver.tsx";
+
+declare const __REPOSITORY__: string;
 
 /* The list. */
 
@@ -156,8 +158,7 @@ function Group({
   const first = sessions[0];
   const fastest = record(sessions);
   if (!first) return null;
-  const menu = (event: React.MouseEvent, session: SessionInfo) => {
-    event.preventDefault();
+  const menu = (at: Parameters<typeof openMenu>[0], session: SessionInfo) => {
     const ids = marked.has(session.id) ? [...marked] : [session.id];
     const remove = async () => {
       const { library, common } = text();
@@ -165,7 +166,7 @@ function Group({
         await deleteSessions(ids);
     };
     const others = session.cars.length > 1 && ids.length === 1;
-    openMenu(event, [
+    openMenu(at, [
       { text: words.workbook.rename, off: ids.length > 1, do: () => edit(session) },
       ...(others ? [{ text: `${words.library.addCar}…`, do: () => void addCar(session) }] : []),
       { text: words.library.export, do: () => void exportSessions(ids) },
@@ -189,6 +190,7 @@ function Group({
             <th>{words.library.topSpeed}</th>
             <th>{words.library.distance}</th>
             <th>{words.library.duration}</th>
+            <th />
           </tr>
         </thead>
         <tbody>
@@ -203,7 +205,10 @@ function Group({
                   if (event.ctrlKey || event.metaKey) mark(it.id, true);
                   else void open(it.id);
                 }}
-                onContextMenu={(event) => menu(event, it)}
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  menu(event, it);
+                }}
               >
                 <td>
                   <span className="name">
@@ -230,6 +235,19 @@ function Group({
                 </td>
                 <td className="figure">{kilometres(it.distance)}</td>
                 <td className="figure">{lapTime(it.duration, 0)}</td>
+                <td>
+                  <button
+                    type="button"
+                    className="button plain"
+                    aria-label={words.palette.open}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      menu(event.currentTarget, it);
+                    }}
+                  >
+                    <Icon name="more" size={16} />
+                  </button>
+                </td>
               </tr>
             );
           })}
@@ -466,11 +484,10 @@ function DeviceCard({ device }: { device: DeviceInfo }) {
   );
 }
 
-function Sources() {
+function Devices() {
   const words = useText();
   const devices = useStudio((state) => state.devices);
   const kinds = useStudio((state) => state.catalog.devices);
-  const extensions = useStudio((state) => state.extensions);
   useEffect(() => {
     void ask({ do: "watch_devices", on: true }).catch(() => {});
     return () => void ask({ do: "watch_devices", on: false }).catch(() => {});
@@ -489,10 +506,8 @@ function Sources() {
     const rest = devices.filter((it) => it.name !== place);
     useStudio.setState({ devices: [...rest, device] });
   };
-  const choose = async (folder: boolean) =>
-    importFiles(await pick(folder ? { folder } : { extensions }));
   return (
-    <aside className="panel">
+    <>
       <span className="label">{words.devices.title}</span>
       {devices.map((it) => (
         <DeviceCard key={it.name} device={it} />
@@ -500,6 +515,19 @@ function Sources() {
       {devices.length === 0 && <p className="quiet">{words.devices.none}</p>}
       <TextInput value="" placeholder={words.devices.address} onCommit={addAddress} />
       <ReceiverCard />
+    </>
+  );
+}
+
+function Sources() {
+  const words = useText();
+  const inBrowser = useStudio((state) => state.folder === null);
+  const extensions = useStudio((state) => state.extensions);
+  const choose = async (folder: boolean) =>
+    importFiles(await pick(folder ? { folder } : { extensions }));
+  return (
+    <aside className="panel">
+      {!inBrowser && <Devices />}
       <span className="label">{words.library.import}</span>
       <div className="dropzone">
         <span>{words.library.drop}</span>
@@ -510,6 +538,18 @@ function Sources() {
           {words.library.chooseFolder}
         </button>
       </div>
+      {inBrowser && (
+        <>
+          <p className="quiet">{words.browser.app}</p>
+          <button
+            type="button"
+            className="button"
+            onClick={() => void attempt(browse(`${__REPOSITORY__}/releases`))}
+          >
+            {words.browser.getApp}
+          </button>
+        </>
+      )}
     </aside>
   );
 }
@@ -522,6 +562,7 @@ export function LibraryScreen() {
   const [marked, setMarked] = useState<Set<string>>(new Set());
   const [edited, setEdited] = useState<SessionInfo | null>(null);
   const [over, setOver] = useState(false);
+  const inBrowser = useStudio((state) => state.folder === null);
 
   useEffect(
     () =>
@@ -568,7 +609,7 @@ export function LibraryScreen() {
         {sessions.length === 0 && (
           <div className="empty">
             <h2>{words.library.empty}</h2>
-            <span>{words.library.emptyHint}</span>
+            <span>{inBrowser ? words.browser.empty : words.library.emptyHint}</span>
             <button type="button" className="button main" onClick={() => void example()}>
               {words.library.example}
             </button>

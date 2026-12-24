@@ -11,6 +11,7 @@ use studio_engine::corners::{self, CornerReport, Driven};
 use studio_engine::geo::Path;
 use studio_engine::grid::{Axis, Grid};
 use studio_engine::maths::{self, Constant, Context, Formula, Found, Mistake, Problem};
+use studio_engine::parallel::each;
 use studio_engine::stats::{Stats, stats};
 use studio_engine::track::Line;
 use studio_engine::units::{Unit, choices};
@@ -279,16 +280,8 @@ impl Opened {
     /// that is, as f32.
     pub fn series(&self, part: Part, channels: &[String]) -> Result<Vec<u8>> {
         let grid = self.grid(part.lap, part.axis)?;
-        let found: Vec<Option<Vec<f32>>> = std::thread::scope(|scope| {
-            let running: Vec<_> = channels
-                .iter()
-                .map(|id| scope.spawn(|| self.line_of(id, part, &grid)))
-                .collect();
-            running
-                .into_iter()
-                .map(|it| it.join().unwrap_or_default())
-                .collect()
-        });
+        let found = each(channels, |id| self.line_of(id, part, &grid));
+        let found: Vec<Option<Vec<f32>>> = found.into_iter().map(Option::flatten).collect();
         let points = grid.time.len();
         let there = found.iter().flatten().count();
         let mut out = Vec::with_capacity(16 + 4 * channels.len() + 4 * points * there);

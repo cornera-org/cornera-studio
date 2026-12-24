@@ -16,6 +16,7 @@ pub mod grid;
 pub mod laps;
 pub mod lean;
 pub mod maths;
+pub mod parallel;
 pub mod replay;
 pub mod session;
 pub mod stats;

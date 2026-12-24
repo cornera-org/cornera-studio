@@ -189,7 +189,7 @@ function ViewControls() {
       />
       <button
         type="button"
-        className="button"
+        className="button wide-only"
         onClick={() => useStudio.setState({ editing: true })}
       >
         {words.view.edit}
@@ -297,7 +297,7 @@ export function App() {
         <NewVersion />
         <button
           type="button"
-          className="button plain"
+          className="button plain wide-only"
           aria-label={words.palette.open}
           onClick={() => void openPalette()}
         >

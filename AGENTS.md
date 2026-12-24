@@ -1,7 +1,7 @@
 # AGENTS.md — studio
 
 Desktop analysis of logger recordings. Rust workspace with a React interface in a
-Tauri window; see `README.md` for the parts and the data folder.
+Tauri window, or in a web page without a server; see `README.md` for the parts and the data folder.
 
 ## Build and check
 
@@ -10,7 +10,8 @@ just setup   # once: npm packages and Git hooks
 just test    # Rust and interface tests; no device needed
 just lint    # rustfmt, clippy, Biome and tsc, as in CI
 just types   # after changing a Rust type that the interface sees
-just web     # the interface in a browser, with the real service behind it
+just web     # the interface in a browser, with the app's service behind it
+just show-page   # the web page, with the service as WebAssembly inside of it
 just test-device ../mako-sim   # pairing, copying and receiving with a virtual Mako
 ```
 
@@ -38,6 +39,22 @@ The pre-commit hooks run the same checks.
   that each lap drove.
 - Lap times must match those of the loggers: `tests/laps.rs` has the values of
   mako-logger for the same recording.
+
+## In a web page
+
+- The same code, built for `wasm32-wasip1`: files, clocks and randomness work as
+  everywhere, because `ui/web/system.ts` plays the system. What the target lacks
+  is threads (`parallel.rs` does one after the other) and the network
+  (`studio-link/src/browser.rs` instead of `network/`). Do not add other
+  `cfg(target_family = "wasm")` if one of these can do it.
+- `Start.folder` is `null` there. The interface hides what needs the local
+  network because the service sends no kinds of devices and no receiver.
+- An image from the internet cannot be waited for: reading `/web/<address>`
+  fails, the page gets it, and asks the same again. So a request that reads the
+  internet must not change anything before.
+- All that a request changed is kept, or nothing of it (`ui/web/files.ts`).
+- Below 900 pixels the panels are under one another and fingers scroll up and
+  down over the plots. Check both widths after changing a screen.
 
 ## Speed
 

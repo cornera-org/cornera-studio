@@ -1,0 +1,27 @@
+[package]
+name = "studio-web"
+description = "The service inside of a web page"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+# Nothing in here runs outside of a browser.
+test = false
+doc = false
+
+[dependencies]
+serde_json.workspace = true
+studio-service.workspace = true
+
+# As in the workspace, but the names of functions that a page calls are unsafe.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

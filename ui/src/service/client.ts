@@ -1,6 +1,7 @@
 /**
  * The way to the service: inside of the app through Tauri, and in an ordinary
- * browser through the server of `just web`.
+ * browser through the server of `just web`. The page of `just page` brings its
+ * own.
  */
 
 import type { ReplyTo } from "./replies.ts";
@@ -17,7 +18,7 @@ export function reasonOf(error: unknown): ServiceError {
   return error instanceof Refusal ? error.reason : { kind: "request", detail: String(error) };
 }
 
-interface Host {
+export interface Host {
   call(request: string): Promise<unknown>;
   listen(handler: (event: Event) => void): void;
   /** Lets people choose files or folders. Nothing if they changed their mind. */
@@ -79,11 +80,21 @@ function browser(): Host {
   };
 }
 
-const host = inApp ? app() : Promise.resolve(browser());
+let host: Promise<Host> | undefined;
+
+/** Uses another way than the usual ones, if it is called before anything else. */
+export function runWith(other: Host) {
+  host = Promise.resolve(other);
+}
+
+function connect(): Promise<Host> {
+  host ??= inApp ? app() : Promise.resolve(browser());
+  return host;
+}
 
 export async function ask<R extends Request>(request: R): Promise<ReplyTo<R>> {
   try {
-    return (await (await host).call(JSON.stringify(request))) as ReplyTo<R>;
+    return (await (await connect()).call(JSON.stringify(request))) as ReplyTo<R>;
   } catch (error) {
     const known = typeof error === "object" && error !== null && "kind" in error;
     throw known ? new Refusal(error as ServiceError) : error;
@@ -91,22 +102,22 @@ export async function ask<R extends Request>(request: R): Promise<ReplyTo<R>> {
 }
 
 export function listen(handler: (event: Event) => void) {
-  void host.then((it) => it.listen(handler));
+  void connect().then((it) => it.listen(handler));
 }
 
 export async function pick(what: Parameters<Host["pick"]>[0]) {
-  return (await host).pick(what);
+  return (await connect()).pick(what);
 }
 
 export async function saveAs(name: string) {
-  return (await host).saveAs(name);
+  return (await connect()).saveAs(name);
 }
 
 export async function browse(url: string) {
-  return (await host).browse(url);
+  return (await connect()).browse(url);
 }
 
 export function onDrop(handler: Parameters<Host["onDrop"]>[0]): () => void {
-  const stop = host.then((it) => it.onDrop(handler));
+  const stop = connect().then((it) => it.onDrop(handler));
   return () => void stop.then((it) => it());
 }

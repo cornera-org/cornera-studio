@@ -89,24 +89,34 @@ export function SettingsScreen() {
           <KeyField key={it.id} source={it} />
         ))}
         <h2 style={{ marginTop: 14 }}>{words.settings.data}</h2>
-        <Field label={words.settings.folder}>
-          <input className="input figure" readOnly value={folder} />
-        </Field>
+        {folder === null ? (
+          <p className="quiet">{words.browser.kept}</p>
+        ) : (
+          <Field label={words.settings.folder}>
+            <input className="input figure" readOnly value={folder} />
+          </Field>
+        )}
         <h2 style={{ marginTop: 14 }}>
           {words.settings.version} <span className="figure">{__VERSION__}</span>
         </h2>
-        <Field label={words.settings.updates} inline>
-          <input
-            type="checkbox"
-            checked={settings.updates}
-            onChange={(event) => {
-              const updates = event.target.checked;
-              saveSettings({ updates });
-              if (updates) void lookForUpdate();
-              else useStudio.setState({ newer: null });
-            }}
-          />
-        </Field>
+        {folder === null ? (
+          <a href="THIRD-PARTY.txt" target="_blank" rel="noreferrer">
+            {words.browser.licences}
+          </a>
+        ) : (
+          <Field label={words.settings.updates} inline>
+            <input
+              type="checkbox"
+              checked={settings.updates}
+              onChange={(event) => {
+                const updates = event.target.checked;
+                saveSettings({ updates });
+                if (updates) void lookForUpdate();
+                else useStudio.setState({ newer: null });
+              }}
+            />
+          </Field>
+        )}
       </div>
     </div>
   );

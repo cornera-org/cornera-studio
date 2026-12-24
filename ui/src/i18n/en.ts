@@ -62,6 +62,16 @@ export const en = {
     vehicle: "Vehicle",
     year: "Year",
   },
+  browser: {
+    app: "The app for Windows, macOS and Linux also copies from devices.",
+    empty: "Open your files, or try the example.",
+    fails: "Studio could not start. Reload the page, or try a newer browser.",
+    forgets: "This browser keeps nothing: sessions are gone when you leave.",
+    getApp: "Get the app",
+    kept: "Sessions stay in this browser. Export them to have a copy.",
+    licences: "Licences",
+    taken: "Cornera Studio is open in another tab.",
+  },
   devices: {
     title: "Devices",
     address: "Address",

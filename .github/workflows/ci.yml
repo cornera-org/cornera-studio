@@ -29,12 +29,15 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+          targets: wasm32-wasip1
       - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: ui/package-lock.json
+      - name: Service for a web page
+        run: cargo build --release -p studio-web --target wasm32-wasip1
       - name: Interface
         working-directory: ui
         run: |
@@ -43,6 +46,7 @@ jobs:
           npm run typecheck
           npm test
           npm run build
+          npm run page
       - name: Types of the interface are current
         run: |
           cargo run -q -p studio-service --features ts --example types > ui/src/service/types.ts
@@ -50,7 +54,9 @@ jobs:
       - name: Format
         run: cargo fmt --all --check
       - name: Lint
-        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+        run: |
+          cargo clippy --workspace --all-targets --all-features -- -D warnings
+          cargo clippy -p studio-web --target wasm32-wasip1 -- -D warnings
       - name: Test
         run: cargo test --workspace
 

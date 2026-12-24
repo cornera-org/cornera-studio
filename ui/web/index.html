@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cornera Studio</title>
+    <meta name="description" content="Analyse recordings of laps in the browser: traces, track map, comparison and formulas. Files stay on this computer." />
+    <meta name="theme-color" content="#0b0b0c" />
+    <link rel="icon" href="icon.png" />
+    <link rel="apple-touch-icon" href="icon.png" />
+    <link rel="manifest" href="app.webmanifest" />
+    <style>
+      body {
+        margin: 0;
+        background: #0b0b0c;
+      }
+      #wait {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        margin: 0;
+        padding: 24px;
+        text-align: center;
+        color: #8e8e97;
+        font: 16px system-ui, sans-serif;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <p id="wait">Cornera Studio</p>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

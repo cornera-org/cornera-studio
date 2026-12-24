@@ -1,0 +1,3 @@
+# The page prepares the program once, instead of at every call.
+[target.wasm32-wasip1]
+rustflags = ["-Ctarget-feature=+simd128", "-Clink-arg=--export=__wasm_call_ctors"]

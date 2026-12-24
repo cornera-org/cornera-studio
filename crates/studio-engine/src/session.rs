@@ -5,6 +5,7 @@ use crate::catalog::Catalog;
 use crate::channel::Channel;
 use crate::foreign::{self, Choice, Simulation};
 use crate::geo::{Path, distance};
+use crate::parallel::each;
 use crate::units::Unit;
 use crate::{Error, Result, lean};
 use std::path::{Path as FilePath, PathBuf};
@@ -32,18 +33,12 @@ impl Session {
         let mut others = Vec::new();
         find(folder, &mut streams, &mut others)?;
         // Every file is on its own, and a motion sensor has many.
-        let mut tables: Vec<Table> = std::thread::scope(|scope| {
-            let running: Vec<Vec<_>> = streams
-                .iter()
-                .map(|files| files.iter().map(|it| scope.spawn(|| load(it))).collect())
-                .collect();
-            running
-                .into_iter()
-                .filter_map(|parts| {
-                    join(parts.into_iter().filter_map(|it| it.join().ok().flatten()))
-                })
-                .collect()
-        });
+        let files: Vec<&PathBuf> = streams.iter().flatten().collect();
+        let mut parts = each(&files, |it| load(it)).into_iter();
+        let mut tables: Vec<Table> = streams
+            .iter()
+            .filter_map(|it| join(parts.by_ref().take(it.len()).flatten().flatten()))
+            .collect();
         let (mut laps, mut simulation) = (Vec::new(), None);
         for path in &others {
             let Ok(found) = foreign::read(path, catalog, choice) else {

@@ -9,6 +9,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "page": "vite build --config web/vite.config.ts",
+    "show-page": "vite preview --config web/vite.config.ts",
     "lint": "biome check .",
     "fix": "biome check --write .",
     "typecheck": "tsc",

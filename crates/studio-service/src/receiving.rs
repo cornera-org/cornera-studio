@@ -81,7 +81,9 @@ impl Receiving {
             store::write_secret(&self.path, &state.saved)?;
             state.running.take()
         };
-        drop(before);
+        if let Some(before) = before {
+            before.stop();
+        }
         self.start(kind, service);
         Ok(())
     }

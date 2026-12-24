@@ -64,6 +64,16 @@ export const it: Dictionary = {
     vehicle: "Veicolo",
     year: "Anno",
   },
+  browser: {
+    app: "L'app per Windows, macOS e Linux copia anche dai dispositivi.",
+    empty: "Apri i tuoi file, o prova l'esempio.",
+    fails: "Studio non è riuscito ad avviarsi. Ricarica la pagina, o prova un browser più recente.",
+    forgets: "Questo browser non conserva nulla: le sessioni spariscono quando esci.",
+    getApp: "Scarica l'app",
+    kept: "Le sessioni restano in questo browser. Esportale per averne una copia.",
+    licences: "Licenze",
+    taken: "Cornera Studio è aperto in un'altra scheda.",
+  },
   devices: {
     title: "Dispositivi",
     address: "Indirizzo",

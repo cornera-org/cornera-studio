@@ -26,9 +26,9 @@ extensions: Array<string>,
  */
 keys: Array<string>,
 /**
- * Where all data is.
+ * Where all data is. Nothing in a browser, which keeps it somewhere.
  */
-folder: string, };
+folder: string | null, };
 
 export type SessionInfo = { id: string, name: string, notes: string, vehicle: string | null, device: string | null, track: string | null,
 /**

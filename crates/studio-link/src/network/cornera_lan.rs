@@ -1,8 +1,9 @@
 //! The network API of Cornera's loggers (`http_lan.go` and `lan/` in
 //! mako-hub): HTTPS with a certificate of the device's own, and a token.
 
-use crate::pinned::{Pin, failure};
-use crate::{Access, Error, Link, Place, Recording, RemoteFile, Result, hex, random, unhex};
+use super::pinned::{Pin, failure};
+use super::unhex;
+use crate::{Access, Error, Link, Place, Recording, RemoteFile, Result, hex, random};
 use reqwest::StatusCode;
 use reqwest::blocking::{Client as Http, RequestBuilder, Response};
 use reqwest::header::RANGE;
