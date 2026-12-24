@@ -17,7 +17,7 @@ Windows and macOS, with a mouse or a touch screen.
 
 ## Install
 
-From the [releases](https://github.com/cornera-org/cornera-studio/releases):
+From the [releases](https://github.com/cornera-org/studio/releases):
 
 | | |
 |---|---|

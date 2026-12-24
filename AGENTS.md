@@ -1,4 +1,4 @@
-# AGENTS.md — cornera-studio
+# AGENTS.md — studio
 
 Desktop analysis of logger recordings. Rust workspace with a React interface in a
 Tauri window; see `README.md` for the parts and the data folder.
