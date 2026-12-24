@@ -16,6 +16,7 @@ import type {
 interface Replies {
   start: Start;
   import: Imported;
+  add_car: string;
   add_example: string;
   open: SessionDetail;
   series: ArrayBuffer;

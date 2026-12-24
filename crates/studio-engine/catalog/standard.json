@@ -19,6 +19,7 @@
     "gear": { "name": { "en": "Gear", "fr": "Rapport", "de": "Gang", "it": "Marcia", "es": "Marcha" }, "unit": "", "decimals": 0, "hold": true },
     "throttle": { "name": { "en": "Throttle", "fr": "Gaz", "de": "Gas", "it": "Gas", "es": "Gas" }, "unit": "%", "decimals": 0, "min": 0, "max": 100 },
     "brake": { "name": { "en": "Brake", "fr": "Frein", "de": "Bremse", "it": "Freno", "es": "Freno" }, "unit": "bar", "decimals": 1, "min": 0 },
+    "brake_pedal": { "name": { "en": "Brake pedal", "fr": "Pédale de frein", "de": "Bremspedal", "it": "Pedale del freno", "es": "Pedal de freno" }, "unit": "%", "decimals": 0, "min": 0, "max": 100 },
     "brake_rear": { "name": { "en": "Rear brake", "fr": "Frein arrière", "de": "Hinterradbremse", "it": "Freno posteriore", "es": "Freno trasero" }, "unit": "bar", "decimals": 1, "min": 0 },
     "steering": { "name": { "en": "Steering", "fr": "Direction", "de": "Lenkung", "it": "Sterzo", "es": "Dirección" }, "unit": "°", "decimals": 0 },
     "fork_travel": { "name": { "en": "Fork travel", "fr": "Débattement fourche", "de": "Federweg vorn", "it": "Corsa forcella", "es": "Recorrido de horquilla" }, "unit": "mm", "decimals": 0 },

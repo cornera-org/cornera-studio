@@ -1,28 +1,54 @@
-//! Files of other loggers and apps, read as they are: CSV, GPX, Racelogic VBO
-//! and AiM XRK. What their columns mean is up to the catalog.
+//! Files of other loggers, apps and games, read as they are: CSV, GPX, Racelogic
+//! VBO, AiM XRK, and replays. What their columns mean is up to the catalog.
 
 use crate::aim;
 use crate::avro::{Column, Table};
 use crate::catalog::Catalog;
 use crate::units::Unit;
-use crate::{Error, Result};
+use crate::world::World;
+use crate::{Error, Result, replay};
+use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-pub const EXTENSIONS: [&str; 5] = ["csv", "gpx", "vbo", "xrk", "xrz"];
+pub const EXTENSIONS: [&str; 6] = ["csv", "gpx", "vbo", "xrk", "xrz", replay::EXTENSION];
+
+/// What to read of a file that has more than one session can show.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Choice {
+    /// Which car. The first one is that of the player.
+    pub car: usize,
+    /// Where its track is, if the catalog does not tell.
+    pub place: Option<World>,
+}
 
 /// What there is in a file.
-#[derive(Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Found {
     pub tables: Vec<Table>,
-    /// As the logger timed them: start and end, in seconds since the beginning.
+    /// As the file has them: start and end, in seconds since the beginning.
     pub laps: Vec<(f64, f64)>,
+    pub simulation: Option<Simulation>,
+}
+
+/// What only games know.
+#[derive(Clone, Debug)]
+pub struct Simulation {
+    /// As the game calls it.
+    pub track: String,
+    /// Who drives them, and what they are.
+    pub cars: Vec<String>,
+    /// Where its track lies...
+    pub world: World,
+    /// ...and whether it really is there.
+    pub placed: bool,
 }
 
 impl From<Table> for Found {
     fn from(table: Table) -> Self {
         Self {
             tables: vec![table],
-            laps: Vec::new(),
+            ..Self::default()
         }
     }
 }
@@ -35,12 +61,13 @@ pub fn reads(path: &Path) -> bool {
     extension(path).is_some_and(|it| EXTENSIONS.contains(&it.as_str()))
 }
 
-pub fn read(path: &Path, catalog: &Catalog) -> Result<Found> {
+pub fn read(path: &Path, catalog: &Catalog, choice: &Choice) -> Result<Found> {
     let bytes = std::fs::read(path)?;
     let kind = extension(path).unwrap_or_default();
     let mut found = match kind.as_str() {
+        replay::EXTENSION => replay::read(&bytes, catalog, choice),
         "xrk" | "xrz" => aim::read(&bytes),
-        _ => text(bytes, &kind, catalog).map(Found::from),
+        _ => text(bytes, &kind, catalog),
     }
     .unwrap_or_default();
     let filled = |it: &Table| it.rows() > 1 && it.columns.len() > 1;
@@ -51,15 +78,15 @@ pub fn read(path: &Path, catalog: &Catalog) -> Result<Found> {
     Ok(found)
 }
 
-fn text(bytes: Vec<u8>, kind: &str, catalog: &Catalog) -> Option<Table> {
+fn text(bytes: Vec<u8>, kind: &str, catalog: &Catalog) -> Option<Found> {
     // Old programs write Latin-1, where only units have special letters.
     let text = String::from_utf8(bytes)
         .unwrap_or_else(|it| it.as_bytes().iter().map(|it| char::from(*it)).collect());
     let text = text.trim_start_matches('\u{feff}');
     match kind {
         "csv" => csv(text, catalog),
-        "gpx" => gpx(text),
-        "vbo" => vbo(text),
+        "gpx" => gpx(text).map(Found::from),
+        "vbo" => vbo(text).map(Found::from),
         _ => None,
     }
 }
@@ -144,7 +171,7 @@ fn number(cell: &str, decimal_comma: bool) -> Option<f64> {
 
 /// The titles are the last line above the numbers, or the one before it if that
 /// one has the units.
-fn csv(text: &str, catalog: &Catalog) -> Option<Table> {
+fn csv(text: &str, catalog: &Catalog) -> Option<Found> {
     let lines: Vec<&str> = text.lines().filter(|it| !it.trim().is_empty()).collect();
     let sample = lines.get(lines.len() / 2)?;
     let separator = [';', '\t', ',']
@@ -155,9 +182,9 @@ fn csv(text: &str, catalog: &Catalog) -> Option<Table> {
     let rows: Vec<Vec<String>> = lines.iter().map(|it| split_line(it, separator)).collect();
     let is_data =
         |row: &Vec<String>| row.len() == width && number(&row[0], decimal_comma).is_some();
-    let start = rows.iter().position(is_data)?;
+    let first = rows.iter().position(is_data)?;
     let above = |lines: usize| {
-        let row = rows.get(start.checked_sub(lines)?)?;
+        let row = rows.get(first.checked_sub(lines)?)?;
         (row.len() == width).then_some(row)
     };
     // Some units may be unknown here.
@@ -182,7 +209,7 @@ fn csv(text: &str, catalog: &Catalog) -> Option<Table> {
             }
         })
         .collect();
-    for row in rows[start..].iter().filter(|it| is_data(it)) {
+    for row in rows[first..].iter().filter(|it| is_data(it)) {
         for (column, cell) in columns.iter_mut().zip(row) {
             // An empty cell means that nothing changed.
             let value = number(cell, decimal_comma)
@@ -204,11 +231,24 @@ fn csv(text: &str, catalog: &Catalog) -> Option<Table> {
     let unit = own.unwrap_or_else(|| "s".to_owned());
     let start = start * Unit::parse(&unit)?.scale;
     columns.insert(0, column("time", &unit, time.values));
-    Some(Table {
-        name: "csv".into(),
-        // Only a date is that large.
-        created: (start > 1e8).then_some(start),
-        columns,
+    // AiM's Race Studio tells when the car was at the finish line, in seconds.
+    let beacons = rows[..first]
+        .iter()
+        .find(|it| slug(&it[0]) == "beacon_markers");
+    let beacons: Vec<f64> = beacons
+        .into_iter()
+        .flat_map(|it| &it[1..])
+        .filter_map(|it| Some(number(it, decimal_comma)? - start))
+        .collect();
+    Some(Found {
+        tables: vec![Table {
+            name: "csv".into(),
+            // Only a date is that large.
+            created: (start > 1e8).then_some(start),
+            columns,
+        }],
+        laps: beacons.windows(2).map(|it| (it[0], it[1])).collect(),
+        simulation: None,
     })
 }
 
@@ -362,7 +402,10 @@ mod tests {
     }
 
     fn csv(text: &str) -> Table {
-        super::csv(text, &Catalog::load([]).0).unwrap()
+        super::csv(text, &Catalog::load([]).0)
+            .unwrap()
+            .tables
+            .remove(0)
     }
 
     #[test]
@@ -402,6 +445,14 @@ mod tests {
             Some("°C")
         );
         assert_eq!(found.column("GPS Nsat").unwrap().unit.as_deref(), Some(""));
+    }
+
+    #[test]
+    fn takes_the_laps_of_race_studio() {
+        let text = "\"Format\",\"AiM CSV File\"\n\"Beacon Markers\",\"1.5\",\"3.25\",\"4\"\n\n\
+                    \"Time\",\"RPM\"\n\"s\",\"rpm\"\n\n\"0.5\",\"9000\"\n\"1.0\",\"9100\"\n";
+        let found = super::csv(text, &Catalog::load([]).0).unwrap();
+        assert_eq!(found.laps, [(1.0, 2.75), (2.75, 3.5)]);
     }
 
     #[test]

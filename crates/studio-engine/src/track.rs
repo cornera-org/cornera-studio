@@ -16,7 +16,7 @@ const MIN_BETWEEN: f64 = 40.0;
 /// How much longer or shorter than the track a lap may be.
 const TOLERANCE: f64 = 0.08;
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Track {
     pub id: String,
@@ -27,6 +27,9 @@ pub struct Track {
     pub corners: Vec<Corner>,
     /// Where one sector ends and the next begins, in metres.
     pub sectors: Vec<f64>,
+    /// Learned from a game. The first real session there replaces it.
+    #[serde(default)]
+    pub simulated: bool,
 }
 
 /// It lasts from the end of the corner before to the beginning of the next one,
@@ -75,6 +78,7 @@ impl Track {
             line,
             corners: Vec::new(),
             sectors: Vec::new(),
+            simulated: false,
         };
         let line = track.measured()?;
         let speeds: Vec<f64> = even

@@ -2,8 +2,8 @@ import { expect, test } from "vitest";
 import { Line } from "../src/plot/line.ts";
 import { border, trackLines } from "../src/screens/tracks.tsx";
 import { difference } from "../src/service/lines.ts";
-import type { SessionDetail } from "../src/service/types.ts";
-import { bestLap, theoreticalBest } from "../src/state/laps.ts";
+import type { SessionDetail, SessionInfo } from "../src/service/types.ts";
+import { bestLap, record, rivals, theoreticalBest } from "../src/state/laps.ts";
 import { countBins } from "../src/tiles/plots.tsx";
 
 const line = (step: number, ...values: number[]) => new Line(step, new Float32Array(values));
@@ -30,6 +30,21 @@ test("the best lap and the best sectors", () => {
   expect(bestLap(detail)).toBe(2);
   expect(theoreticalBest([detail, undefined])).toEqual({ sectors: [29, 27], total: 56 });
   expect([bestLap(undefined), theoreticalBest([]).total]).toEqual([null, null]);
+});
+
+test("a game does not beat the real thing", () => {
+  const session = (id: string, simulated: boolean, laps: number[], track = "spa") =>
+    ({ id, simulated, laps, track }) as unknown as SessionInfo;
+  const sessions = [
+    session("game", true, [130, 129]),
+    session("slow", false, [150]),
+    session("fast", false, [145, 141]),
+    session("none", false, []),
+    session("elsewhere", false, [60], "monza"),
+  ];
+  expect(record(sessions.slice(0, 4))).toBe(141);
+  expect(record(sessions.slice(0, 1))).toBeNull();
+  expect(rivals(sessions, "spa").map((it) => it.id)).toEqual(["fast", "slow", "game"]);
 });
 
 test("corners share the lap", () => {

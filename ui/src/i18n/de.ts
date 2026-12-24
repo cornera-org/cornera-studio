@@ -38,6 +38,7 @@ export const de: Dictionary = {
     new: "Neues Blatt",
   },
   library: {
+    addCar: "Weiteres Auto hinzufügen",
     all: "Alle",
     best: "Beste",
     choose: "Dateien wählen",
@@ -56,6 +57,7 @@ export const de: Dictionary = {
     lapTimes: "Rundenzeiten",
     noTrack: "Ohne Strecke",
     notes: "Notizen",
+    simulated: "Sim",
     start: "Beginn",
     topSpeed: "Topspeed",
     track: "Strecke",

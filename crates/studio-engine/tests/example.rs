@@ -4,7 +4,7 @@ use std::time::Instant;
 use studio_engine::corners::{self, Driven};
 use studio_engine::grid::Grid;
 use studio_engine::laps::{cut, learn};
-use studio_engine::{Catalog, Session, Track, avro, example, stats};
+use studio_engine::{Catalog, Choice, Session, Track, avro, example, stats};
 
 #[test]
 fn compares_two_laps() {
@@ -15,7 +15,7 @@ fn compares_two_laps() {
         std::fs::write(stream.join("0.ocf"), avro::write(&table)).unwrap();
     }
     let began = Instant::now();
-    let session = Session::open(&folder, &Catalog::load([]).0).unwrap();
+    let session = Session::open(&folder, &Catalog::load([]).0, &Choice::default()).unwrap();
     println!("open: {:?}, {:.0} s", began.elapsed(), session.end());
     std::fs::remove_dir_all(&folder).unwrap();
 

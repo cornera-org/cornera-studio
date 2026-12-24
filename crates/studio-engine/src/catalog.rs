@@ -2,15 +2,17 @@
 //! data, so that another logger or another program's files need a catalog and no
 //! new version. See `docs/catalogs.md`.
 
+use crate::world::World;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 
-const BUILT_IN: [&str; 4] = [
+const BUILT_IN: [&str; 5] = [
     include_str!("../catalog/standard.json"),
     include_str!("../catalog/cornera.json"),
     include_str!("../catalog/aim.json"),
     include_str!("../catalog/imagery.json"),
+    include_str!("../catalog/worlds.json"),
 ];
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -25,6 +27,9 @@ pub struct Catalog {
     pub receiver: Option<Receiver>,
     pub converters: Vec<Converter>,
     pub imagery: Vec<Imagery>,
+    /// Where the tracks of games are on earth: "format.track", or
+    /// "format.track/layout" for a layout that is somewhere else.
+    pub worlds: BTreeMap<String, World>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -166,6 +171,15 @@ impl Catalog {
                 .or_else(|| self.channels.contains_key(field).then(|| field.to_owned())),
             unit: pick(|it| &it.unit),
         }
+    }
+
+    /// Where a track of a game is.
+    pub fn world(&self, format: &str, track: &str, layout: &str) -> Option<World> {
+        let track = format!("{format}.{}", track.to_lowercase());
+        let own = self
+            .worlds
+            .get(&format!("{track}/{}", layout.to_lowercase()));
+        own.or_else(|| self.worlds.get(&track)).copied()
     }
 }
 

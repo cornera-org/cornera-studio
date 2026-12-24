@@ -3,11 +3,11 @@
 use std::path::Path;
 use studio_engine::grid::Grid;
 use studio_engine::laps::{Gate, Lap, cut, learn};
-use studio_engine::{Catalog, Session, Track, corners};
+use studio_engine::{Catalog, Choice, Session, Track, corners};
 
 fn session() -> Session {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/session");
-    Session::open(&folder, &Catalog::load([]).0).unwrap()
+    Session::open(&folder, &Catalog::load([]).0, &Choice::default()).unwrap()
 }
 
 /// When each lap began and how long it took, by the logger's own lap timer on

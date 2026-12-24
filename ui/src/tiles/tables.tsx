@@ -37,7 +37,11 @@ function Sectors() {
   const details = useStudio((state) => state.details);
   const track = own && details[own.session]?.track;
   const found = laps.map((it) => lapOf(useStudio.getState(), it));
-  const ideal = theoreticalBest([...new Set(laps.map((it) => details[it.session]))]);
+  // Nobody can drive one sector in a game and the next one on the track.
+  const sessions = useStudio((state) => state.sessions);
+  const game = own && sessions[own.session]?.simulated;
+  const same = laps.filter((it) => sessions[it.session]?.simulated === game);
+  const ideal = theoreticalBest([...new Set(same.map((it) => details[it.session]))]);
   if (!track || !found[0]?.sectors.length) return <Waiting text={words.tile.trackMissing} />;
   const main = own ? laps.indexOf(own) : 0;
   const base = reference ? laps.indexOf(reference) : -1;

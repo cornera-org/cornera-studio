@@ -2,7 +2,7 @@
 
 export type JsonValue = unknown;
 
-export type Request = { "do": "start" } | { "do": "save_session", id: string, name: string, notes: string, vehicle: string | null, } | { "do": "delete_sessions", ids: Array<string>, } | { "do": "import", paths: Array<string>, } | { "do": "add_example" } | { "do": "export_csv", id: string, lap: number, channels: Array<[string, string]>, path: string, } | { "do": "export_sessions", ids: Array<string>, path: string, } | { "do": "open", id: string, } | { "do": "series", id: string, part: Part, channels: Array<string>, } | { "do": "stats", id: string, parts: Array<Part>, channels: Array<string>, condition: string | null, } | { "do": "corners", id: string, lap: number, other: string, reference: number, } | { "do": "save_maths", formulas: Array<Formula>, } | { "do": "check_formula", id: string, name: string, text: string, } | { "do": "save_track", track: Track, } | { "do": "move_finish", id: string, metres: number, } | { "do": "delete_track", id: string, } | { "do": "save_vehicle", vehicle: Vehicle, } | { "do": "delete_vehicle", id: string, } | { "do": "save_workbook", id: string, workbook: JsonValue, } | { "do": "delete_workbook", id: string, } | { "do": "save_settings", settings: JsonValue, } | { "do": "newer_version" } | { "do": "save_style", id: string, style: Style, } | { "do": "find_imagery", lat: number, lon: number, } | { "do": "image", source: string, square: Square, } | { "do": "save_key", source: string, key: string, } | { "do": "watch_devices", on: boolean, } | { "do": "pair_device", name: string, address: string, protocol: string, } | { "do": "forget_device", name: string, } | { "do": "list_recordings", name: string, } | { "do": "copy_recordings", name: string, ids: Array<string>, } | { "do": "stop_copy" } | { "do": "receive", on: boolean, };
+export type Request = { "do": "start" } | { "do": "save_session", id: string, name: string, notes: string, vehicle: string | null, } | { "do": "delete_sessions", ids: Array<string>, } | { "do": "import", paths: Array<string>, } | { "do": "add_car", id: string, car: number, } | { "do": "add_example" } | { "do": "export_csv", id: string, lap: number, channels: Array<[string, string]>, path: string, } | { "do": "export_sessions", ids: Array<string>, path: string, } | { "do": "open", id: string, } | { "do": "series", id: string, part: Part, channels: Array<string>, } | { "do": "stats", id: string, parts: Array<Part>, channels: Array<string>, condition: string | null, } | { "do": "corners", id: string, lap: number, other: string, reference: number, } | { "do": "save_maths", formulas: Array<Formula>, } | { "do": "check_formula", id: string, name: string, text: string, } | { "do": "save_track", track: Track, } | { "do": "move_finish", id: string, metres: number, } | { "do": "delete_track", id: string, } | { "do": "save_vehicle", vehicle: Vehicle, } | { "do": "delete_vehicle", id: string, } | { "do": "save_workbook", id: string, workbook: JsonValue, } | { "do": "delete_workbook", id: string, } | { "do": "save_settings", settings: JsonValue, } | { "do": "newer_version" } | { "do": "save_style", id: string, style: Style, } | { "do": "find_imagery", lat: number, lon: number, } | { "do": "image", source: string, square: Square, } | { "do": "save_key", source: string, key: string, } | { "do": "watch_devices", on: boolean, } | { "do": "pair_device", name: string, address: string, protocol: string, } | { "do": "forget_device", name: string, } | { "do": "list_recordings", name: string, } | { "do": "copy_recordings", name: string, ids: Array<string>, } | { "do": "stop_copy" } | { "do": "receive", on: boolean, };
 
 export type Event = { "is": "sessions", sessions: Array<SessionInfo>, } | { "is": "tracks", tracks: Array<Track>, } | { "is": "devices", devices: Array<DeviceInfo>, } | { "is": "code", name: string, code: string, } | { "is": "progress", name: string, progress: Progress, } | { "is": "receiver", receiver: ReceiverInfo, };
 
@@ -50,7 +50,15 @@ top_speed: number | null,
 /**
  * In seconds.
  */
-laps: Array<number>, };
+laps: Array<number>,
+/**
+ * Driven in a game.
+ */
+simulated: boolean,
+/**
+ * All that its replay has, and which one this is.
+ */
+cars: Array<string>, car: number, };
 
 export type Vehicle = { id: string, name: string, constants: Array<Constant>, };
 
@@ -210,7 +218,11 @@ line: Array<[number, number]>, corners: Array<Corner>,
 /**
  * Where one sector ends and the next begins, in metres.
  */
-sectors: Array<number>, };
+sectors: Array<number>,
+/**
+ * Learned from a game. The first real session there replaces it.
+ */
+simulated: boolean, };
 
 export type Corner = { name: string, from: number,
 /**
@@ -238,7 +250,12 @@ channels: { [key in string]: Style },
 /**
  * What recordings call them: "stream.field", or "*.field" for any stream.
  */
-fields: { [key in string]: Field }, devices: Array<Device>, receiver: Receiver | null, converters: Array<Converter>, imagery: Array<Imagery>, };
+fields: { [key in string]: Field }, devices: Array<Device>, receiver: Receiver | null, converters: Array<Converter>, imagery: Array<Imagery>,
+/**
+ * Where the tracks of games are on earth: "format.track", or
+ * "format.track/layout" for a layout that is somewhere else.
+ */
+worlds: { [key in string]: World }, };
 
 export type Style = {
 /**
@@ -318,3 +335,5 @@ keep: boolean,
 area: [number, number, number, number] | null, };
 
 export type Square = { z: number, x: number, y: number, };
+
+export type World = { lat: number, lon: number, rotation: number, };

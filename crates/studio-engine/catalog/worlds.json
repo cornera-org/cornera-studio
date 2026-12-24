@@ -1,0 +1,23 @@
+{
+  "fields": {
+    "acreplay.brake": { "channel": "brake_pedal" }
+  },
+  "worlds": {
+    "acreplay.imola": { "lat": 44.340626, "lon": 11.714023, "rotation": -1.9 },
+    "acreplay.ks_barcelona": { "lat": 41.569329, "lon": 2.257753, "rotation": 0.56 },
+    "acreplay.ks_brands_hatch": { "lat": 51.356859, "lon": 0.262467, "rotation": 2.32 },
+    "acreplay.ks_laguna_seca": { "lat": 36.584329, "lon": -121.75328, "rotation": -0.62 },
+    "acreplay.ks_monza66": { "lat": 45.619876, "lon": 9.28341, "rotation": -0.28 },
+    "acreplay.ks_nordschleife": { "lat": 50.359113, "lon": 6.95699, "rotation": 1.56 },
+    "acreplay.ks_nurburgring": { "lat": 50.330715, "lon": 6.940313, "rotation": -44.8 },
+    "acreplay.ks_red_bull_ring": { "lat": 47.222877, "lon": 14.761935, "rotation": -1.12 },
+    "acreplay.ks_silverstone": { "lat": 52.071202, "lon": -1.016684, "rotation": -1.56 },
+    "acreplay.ks_silverstone1967": { "lat": 52.071155, "lon": -1.01674, "rotation": -1.53 },
+    "acreplay.ks_vallelunga": { "lat": 42.160411, "lon": 12.370985, "rotation": -80.97 },
+    "acreplay.ks_zandvoort": { "lat": 52.387841, "lon": 4.544025, "rotation": 158.52 },
+    "acreplay.magione": { "lat": 43.130371, "lon": 12.239865, "rotation": -2.29 },
+    "acreplay.monza": { "lat": 45.61988, "lon": 9.283412, "rotation": -0.16 },
+    "acreplay.mugello": { "lat": 43.997029, "lon": 11.371472, "rotation": -114.33 },
+    "acreplay.spa": { "lat": 50.437397, "lon": 5.969126, "rotation": -2.38 }
+  }
+}

@@ -1,8 +1,11 @@
 //! The service as the window uses it: requests in, replies and events out.
 
 mod common;
+#[path = "../../studio-engine/tests/files/mod.rs"]
+mod files;
 
 use common::{Studio, part};
+use files::{Car, circuit, replay};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -12,6 +15,26 @@ impl Studio {
     fn example(&self) -> String {
         let id = self.json(&json!({ "do": "add_example" }));
         id.as_str().unwrap().to_owned()
+    }
+
+    /// Imports one file, and returns its session.
+    fn import(&self, name: &str, file: &[u8]) -> String {
+        let path = self.path.join(name);
+        std::fs::write(&path, file).unwrap();
+        let imported = self.json(&json!({ "do": "import", "paths": [path] }));
+        let id = imported["added"][0].as_str();
+        id.unwrap_or_else(|| panic!("{imported}")).to_owned()
+    }
+
+    fn session(&self, id: &str) -> Value {
+        let start = self.json(&json!({ "do": "start" }));
+        let sessions = start["sessions"].as_array().unwrap();
+        sessions.iter().find(|it| it["id"] == id).unwrap().clone()
+    }
+
+    fn tracks(&self) -> Vec<Value> {
+        let start = self.json(&json!({ "do": "start" }));
+        start["tracks"].as_array().unwrap().clone()
     }
 
     /// The step of the grid, and the lines.
@@ -248,6 +271,120 @@ fn a_moved_finish_line_makes_other_laps() {
     assert!(start(&after) > start(&before) + 5.0);
     let events = studio.events.lock().unwrap();
     assert!(events.iter().any(|it| matches!(it, Event::Sessions { .. })));
+}
+
+const CARS: [Car; 2] = [
+    Car {
+        driver: "Me",
+        speed: 41.0,
+    },
+    Car {
+        driver: "Ghost",
+        speed: 44.0,
+    },
+];
+
+/// Around the line at some place on earth, as a logger writes it.
+fn logged(line: &[[f64; 2]], [lat, lon]: [f64; 2], turned: bool) -> Vec<u8> {
+    let mut text = String::from("time (s),latitude (°),longitude (°)\n");
+    for index in 0..line.len() * 3 + 50 {
+        let [x, y] = line[index % line.len()];
+        let [x, y] = if turned { [-y, x] } else { [x, y] };
+        let lat = lat + y / 111_320.0;
+        let lon = lon + x / (111_320.0 * lat.to_radians().cos());
+        text += &format!("{},{lat:.7},{lon:.7}\n", index as f64 * 0.1);
+    }
+    text.into_bytes()
+}
+
+#[test]
+fn a_replay_lies_on_the_real_track() {
+    let studio = Studio::new();
+    let id = studio.import(
+        "Race.acreplay",
+        &replay("mugello", &circuit(), &CARS, 4, false),
+    );
+    let session = studio.session(&id);
+    assert_eq!(session["simulated"], true);
+    assert_eq!(session["name"], "Race");
+    assert_eq!(
+        session["cars"],
+        json!(["Me · test_car", "Ghost · test_car"])
+    );
+    assert_eq!(session["laps"].as_array().unwrap().len(), 4);
+    let track = &studio.tracks()[0];
+    assert!(
+        track["name"].as_str().unwrap().contains("Mugello"),
+        "{track}"
+    );
+    assert_eq!(track["simulated"], true);
+    assert_eq!(session["track"], track["id"]);
+
+    // Another car of the same file is a session of its own.
+    let add = |id: &str, car: usize| studio.ask(&json!({ "do": "add_car", "id": id, "car": car }));
+    let other = studio.json(&json!({ "do": "add_car", "id": id, "car": 1 }));
+    let other = other.as_str().unwrap();
+    let ghost = studio.session(other);
+    assert_eq!(
+        (&ghost["name"], &ghost["car"]),
+        (&json!("Ghost · test_car"), &json!(1))
+    );
+    assert_eq!(ghost["track"], session["track"]);
+    let took = |it: &Value| it["laps"][1].as_f64().unwrap();
+    assert!((took(&session) / took(&ghost) - 44.0 / 41.0).abs() < 1e-3);
+    // From there back to the first one, and never twice.
+    for (from, car, to) in [(other, 0, id.as_str()), (&id, 1, other), (other, 1, other)] {
+        assert!(matches!(add(from, car), Ok(Reply::Json(it)) if it == format!("\"{to}\"")));
+    }
+    assert!(matches!(add(&id, 2), Err(Error::NotFound)));
+
+    // It stays when the first one goes, also to another computer.
+    studio.json(&json!({ "do": "delete_sessions", "ids": [id] }));
+    let archive = studio.path.join("ghost.zip");
+    studio.json(&json!({ "do": "export_sessions", "ids": [other], "path": archive }));
+    let there = Studio::new();
+    there.json(&json!({ "do": "import", "paths": [archive] }));
+    assert_eq!(there.session(other)["laps"], ghost["laps"]);
+}
+
+#[test]
+fn a_track_that_only_a_game_knows_is_found_later() {
+    let studio = Studio::new();
+    let game = studio.import(
+        "mod.acreplay",
+        &replay("some_mod", &circuit(), &CARS, 3, false),
+    );
+    let before = studio.session(&game);
+    assert_eq!(studio.tracks()[0]["name"], "some_mod");
+    // Nowhere near.
+    let place = || {
+        let detail = studio.json(&json!({ "do": "open", "id": game }));
+        detail["origin"].clone()
+    };
+    assert!(place()[0].as_f64().unwrap() < -49.0);
+
+    // Somebody drives there, and the real track takes its place.
+    let real = studio.import("real.csv", &logged(&circuit(), [30.0, 60.0], true));
+    let tracks = studio.tracks();
+    assert_eq!(tracks.len(), 1, "{tracks:?}");
+    assert_eq!(tracks[0]["simulated"], false);
+    let (after, real) = (studio.session(&game), studio.session(&real));
+    assert_eq!(
+        (&after["simulated"], &real["simulated"]),
+        (&json!(true), &json!(false))
+    );
+    assert_eq!(after["track"], real["track"]);
+    assert_ne!(after["track"], before["track"]);
+    assert_eq!(after["laps"].as_array().unwrap().len(), 3);
+    assert!((place()[0].as_f64().unwrap() - 30.0).abs() < 0.1);
+
+    // The next replay finds it at once.
+    let next = studio.import(
+        "next.acreplay",
+        &replay("some_mod", &circuit(), &CARS, 4, false),
+    );
+    assert_eq!(studio.session(&next)["track"], real["track"]);
+    assert_eq!(studio.tracks().len(), 1);
 }
 
 #[test]

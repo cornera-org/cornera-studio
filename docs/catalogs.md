@@ -1,7 +1,8 @@
 # Catalogs
 
 A catalog tells what the fields of recordings mean, how channels are shown, and
-which devices, file formats and aerial images there are. The built-in ones are in
+which devices, file formats and aerial images there are, and where the tracks of
+games lie. The built-in ones are in
 [`crates/studio-engine/catalog`](../crates/studio-engine/catalog). Put your own
 JSON files into the `catalog` folder of the app's data. They go over the built-in
 ones, in the order of their names, so a new logger or format needs no new version
@@ -40,7 +41,10 @@ of the app.
       "keep": true,
       "area": [46.8, 3.1, 46.9, 3.2]
     }
-  ]
+  ],
+  "worlds": {
+    "acreplay.my_track": { "lat": 46.8642, "lon": 3.1636, "rotation": 12.5 }
+  }
 }
 ```
 
@@ -60,7 +64,8 @@ The app itself only knows a few IDs: `latitude`, `longitude`, `speed` and
 ## fields
 
 What a recording calls a channel: `stream.field`, or `*.field` for any stream.
-The stream is the name of the Avro schema, or `aim`, `csv`, `gpx` or `vbo`. Names
+The stream is the name of the Avro schema, or `aim`, `csv`, `gpx`, `vbo` or
+`acreplay`. Names
 are in lower case with `_` for everything else, so "Oil Temp" is `oil_temp`. A
 field that is called like a channel is that channel.
 
@@ -100,3 +105,17 @@ used, so your own go before the built-in ones.
   without a network. Without it, they are kept for as long as the server says.
 - `area`: south, west, north and east, in degrees. Without it, it is everywhere.
 - `{key}` in `url`: what the server gave to you. Settings asks for it.
+
+## worlds
+
+Where the tracks of games are on earth, so that their laps lie on the real one:
+`format.track`, or `format.track/layout` for a layout that is somewhere else. For
+Assetto Corsa the format is `acreplay`, and the track is the name of its folder,
+in lower case.
+
+- `lat`, `lon`: the origin of the game's coordinates.
+- `rotation`: how far the game's east is turned to the left of the real one, in
+  degrees.
+
+A track that is not here is found by its shape, if a real session on it is in the
+library. Until then its laps can only be compared with each other.

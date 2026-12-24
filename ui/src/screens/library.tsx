@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { bytes, kilometres, lapTime, number } from "../i18n/format.ts";
 import { askSure } from "../parts/ask.tsx";
+import { choose } from "../parts/chooser.tsx";
 import { Field, TextInput } from "../parts/fields.tsx";
 import { Icon } from "../parts/icons.tsx";
 import { Dialog, openMenu } from "../parts/menu.tsx";
 import { ahead } from "../service/ahead.ts";
 import { ask, onDrop, pick, reasonOf, saveAs } from "../service/client.ts";
 import type { DeviceInfo, RemoteInfo, SessionInfo } from "../service/types.ts";
+import { record } from "../state/laps.ts";
 import {
   attempt,
   deleteSessions,
@@ -127,6 +129,17 @@ async function exportSessions(ids: string[]) {
   if (path) await attempt(ask({ do: "export_sessions", ids, path }));
 }
 
+/** A replay has everybody who was there. */
+async function addCar({ id, cars, car }: SessionInfo) {
+  const choices = cars
+    .map((it, index) => ({ id: String(index), text: it }))
+    .filter((_, index) => index !== car);
+  const chosen = await choose(text().library.addCar, choices);
+  if (chosen === null) return;
+  const added = await attempt(ask({ do: "add_car", id, car: Number(chosen) }));
+  if (added) notify(text().common.done);
+}
+
 function Group({
   sessions,
   marked,
@@ -141,8 +154,7 @@ function Group({
   const words = useText();
   const speed = useLook("speed");
   const first = sessions[0];
-  const records = sessions.filter((it) => it.laps.length > 0).map((it) => Math.min(...it.laps));
-  const record = Math.min(...records);
+  const fastest = record(sessions);
   if (!first) return null;
   const menu = (event: React.MouseEvent, session: SessionInfo) => {
     event.preventDefault();
@@ -152,8 +164,10 @@ function Group({
       if (await askSure(library.delete, library.deleteAsk, common.delete))
         await deleteSessions(ids);
     };
+    const others = session.cars.length > 1 && ids.length === 1;
     openMenu(event, [
       { text: words.workbook.rename, off: ids.length > 1, do: () => edit(session) },
+      ...(others ? [{ text: `${words.library.addCar}…`, do: () => void addCar(session) }] : []),
       { text: words.library.export, do: () => void exportSessions(ids) },
       "line",
       { text: words.common.delete, colour: "var(--bad)", do: () => void remove() },
@@ -195,13 +209,18 @@ function Group({
                   <span className="name">
                     <b className="figure">{clockText(it.created)}</b>
                     <span>{it.name}</span>
+                    {it.simulated && <span className="tag">{words.library.simulated}</span>}
                     <span className="quiet">{it.notes.split("\n")[0]?.slice(0, 60)}</span>
                   </span>
                 </td>
                 <td className="figure">{it.laps.length || "–"}</td>
                 <td
                   className="figure"
-                  style={best === record ? { color: "var(--lap-0)" } : undefined}
+                  style={
+                    best !== null && best === fastest && !it.simulated
+                      ? { color: "var(--lap-0)" }
+                      : undefined
+                  }
                 >
                   {lapTime(best)}
                 </td>

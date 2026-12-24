@@ -73,6 +73,7 @@ export function defaultWorkbook(text: Dictionary): Workbook {
               pane("speed", 1.7),
               pane("throttle", 0.9, { fill: true }),
               pane("brake", 0.9, { fill: true }),
+              pane("brake_pedal", 0.9, { fill: true }),
               pane("lean"),
               pane("rpm", 0.9),
               pane("gear", 0.5),
@@ -115,6 +116,7 @@ export function defaultWorkbook(text: Dictionary): Workbook {
             traces(
               pane("speed", 1.5),
               pane("brake", 1, { fill: true }),
+              pane("brake_pedal", 1, { fill: true }),
               pane("math.long_g"),
               pane("fork_travel"),
               DELTA,

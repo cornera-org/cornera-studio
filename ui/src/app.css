@@ -308,6 +308,14 @@ input[type="checkbox"] {
   font-weight: 500;
 }
 
+.tag {
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
 .quiet {
   color: var(--muted);
   font-size: 13px;
@@ -597,6 +605,17 @@ kbd {
   display: flex;
   gap: 12px;
   align-items: baseline;
+}
+
+/* The time and the mark stay, the texts get shorter. */
+.group .name > span:not(.tag) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group .name > span.quiet {
+  flex-shrink: 4;
 }
 
 .bars {

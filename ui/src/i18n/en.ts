@@ -36,6 +36,7 @@ export const en = {
     new: "New sheet",
   },
   library: {
+    addCar: "Add another car",
     all: "All",
     best: "Best",
     choose: "Choose files",
@@ -54,6 +55,7 @@ export const en = {
     lapTimes: "Lap times",
     noTrack: "No track",
     notes: "Notes",
+    simulated: "Sim",
     start: "Start",
     topSpeed: "Top speed",
     track: "Track",

@@ -81,6 +81,7 @@ const NO_CATALOG: Catalog = {
   receiver: null,
   converters: [],
   imagery: [],
+  worlds: {},
 };
 const SETTINGS: Settings = {
   theme: "system",

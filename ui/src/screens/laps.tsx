@@ -9,8 +9,7 @@ import { openMenu } from "../parts/menu.tsx";
 import { lapColour } from "../plot/colours.ts";
 import { ahead } from "../service/ahead.ts";
 import { ask, saveAs } from "../service/client.ts";
-import type { SessionInfo } from "../service/types.ts";
-import { bestLap, duration, type LapRef, sameLap } from "../state/laps.ts";
+import { bestLap, duration, type LapRef, rivals, sameLap } from "../state/laps.ts";
 import {
   attempt,
   currentWorkbook,
@@ -38,15 +37,11 @@ export async function chooseReference() {
   const { sessions, session } = useStudio.getState();
   const track = session && sessions[session]?.track;
   const words = text();
-  const others = Object.values(sessions).filter((it) => it.track === track && it.laps.length > 0);
-  const best = (it: SessionInfo) => Math.min(...it.laps);
-  const choices = others
-    .sort((a, b) => best(a) - best(b))
-    .map((it) => ({
-      id: it.id,
-      text: `${lapTime(best(it))}  ${sessionTitle(it)}`,
-      hint: dayText(it.created),
-    }));
+  const choices = rivals(Object.values(sessions), track).map((it) => ({
+    id: it.id,
+    text: `${lapTime(Math.min(...it.laps))}  ${sessionTitle(it)}`,
+    hint: `${it.simulated ? `${words.library.simulated} · ` : ""}${dayText(it.created)}`,
+  }));
   const id = await choose(words.laps.compareWith, choices);
   if (!id) return;
   const detail = await attempt(load(id));
@@ -70,7 +65,10 @@ function LapPanel() {
     <aside className="panel">
       <div>
         <h2>{sessionTitle(session)}</h2>
-        <p className="quiet">{dayText(session.created)}</p>
+        <p className="quiet">
+          {dayText(session.created)}{" "}
+          {session.simulated && <span className="tag">{words.library.simulated}</span>}
+        </p>
       </div>
       <div className="laplist">
         <button

@@ -16,16 +16,20 @@ pub mod grid;
 pub mod laps;
 pub mod lean;
 pub mod maths;
+pub mod replay;
 pub mod session;
 pub mod stats;
 pub mod track;
 pub mod units;
+pub mod world;
 
 pub use catalog::Catalog;
 pub use channel::Channel;
+pub use foreign::Choice;
 pub use laps::Lap;
 pub use session::Session;
 pub use track::Track;
+pub use world::World;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {

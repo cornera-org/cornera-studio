@@ -3,26 +3,31 @@
 use crate::avro::{self, Column, Table};
 use crate::catalog::Catalog;
 use crate::channel::Channel;
-use crate::geo::Path;
+use crate::foreign::{self, Choice, Simulation};
+use crate::geo::{Path, distance};
 use crate::units::Unit;
-use crate::{Error, Result, foreign, lean};
+use crate::{Error, Result, lean};
 use std::path::{Path as FilePath, PathBuf};
 use std::sync::Arc;
+
+/// A lap ends this close to where it began, in metres.
+const AROUND: f64 = 50.0;
 
 #[derive(Clone, Debug, Default)]
 pub struct Session {
     pub channels: Vec<Channel>,
     /// When it began, as Unix time in seconds, if the recording tells.
     pub created: Option<f64>,
-    /// As the logger timed them, if the recording tells: start and end, in
-    /// seconds since it began.
+    /// As the recording has them: start and end, in seconds since it began.
     pub laps: Vec<(f64, f64)>,
+    /// If it was a game.
+    pub simulation: Option<Simulation>,
 }
 
 impl Session {
     /// Reads all recordings in a folder. Avro files next to each other are one
     /// stream, in the order of their numbers.
-    pub fn open(folder: &FilePath, catalog: &Catalog) -> Result<Self> {
+    pub fn open(folder: &FilePath, catalog: &Catalog, choice: &Choice) -> Result<Self> {
         let mut streams = Vec::new();
         let mut others = Vec::new();
         find(folder, &mut streams, &mut others)?;
@@ -39,15 +44,23 @@ impl Session {
                 })
                 .collect()
         });
-        let mut laps = Vec::new();
-        for file in others {
-            if let Ok(found) = foreign::read(&file, catalog) {
-                tables.extend(found.tables);
-                laps.extend(found.laps);
+        let (mut laps, mut simulation) = (Vec::new(), None);
+        for path in &others {
+            let Ok(found) = foreign::read(path, catalog, choice) else {
+                continue;
+            };
+            tables.extend(found.tables);
+            if laps.is_empty() {
+                laps = found.laps;
             }
+            simulation = simulation.or(found.simulation);
         }
         let mut session = Self::from_tables(tables, catalog);
-        session.laps = laps;
+        if let Some(path) = session.path() {
+            // Not from the grid to the line, or until the recording ended.
+            laps.retain(|(start, end)| distance(path.at(*start), path.at(*end)) < AROUND);
+        }
+        (session.laps, session.simulation) = (laps, simulation);
         if session.channels.is_empty() {
             return Err(Error::NotARecording);
         }

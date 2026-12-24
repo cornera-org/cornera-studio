@@ -26,7 +26,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use store::{Folder, lock};
 use studio_engine::catalog::Style;
 use studio_engine::maths::{Constant, FUNCTIONS, Formula, Mistake};
-use studio_engine::{Catalog, Session, Track, avro, example, foreign};
+use studio_engine::{Catalog, Track, avro, example, foreign};
 use studio_link::Place;
 use tracks::Tracks;
 #[cfg(feature = "ts")]
@@ -135,6 +135,11 @@ pub struct SessionInfo {
     pub top_speed: Option<f64>,
     /// In seconds.
     pub laps: Vec<f64>,
+    /// Driven in a game.
+    pub simulated: bool,
+    /// All that its replay has, and which one this is.
+    pub cars: Vec<String>,
+    pub car: usize,
 }
 
 #[derive(Debug, Deserialize)]
@@ -154,6 +159,11 @@ pub enum Request {
     },
     Import {
         paths: Vec<PathBuf>,
+    },
+    /// Makes a session of another car in the same replay.
+    AddCar {
+        id: String,
+        car: usize,
     },
     /// Makes a session to try things out with.
     AddExample,
@@ -424,6 +434,7 @@ impl Service {
             Request::SaveSession { .. }
             | Request::DeleteSessions { .. }
             | Request::Import { .. }
+            | Request::AddCar { .. }
             | Request::AddExample
             | Request::ExportCsv { .. }
             | Request::ExportSessions { .. } => self.library_request(request)?,
@@ -527,6 +538,9 @@ impl Service {
                 .iter()
                 .map(studio_engine::Lap::duration)
                 .collect(),
+            simulated: summary.simulated,
+            cars: summary.cars,
+            car: about.car,
         }
     }
 
@@ -556,7 +570,7 @@ impl Service {
     fn opened(&self, id: &str) -> Result<Arc<Opened>> {
         self.shelf.get(id, || {
             let about = self.library.get(id)?;
-            let session = Arc::new(Session::open(&self.library.files(id), &self.catalog())?);
+            let session = Arc::new(self.library.read(id, &self.catalog())?);
             let summary = about.summary.clone().unwrap_or_default();
             let track = summary.track.as_ref().and_then(|it| self.tracks.get(it));
             Ok(Opened::new(session, &summary, track, self.setup(&about)))
@@ -574,13 +588,14 @@ impl Service {
         });
     }
 
-    /// Works out the summaries that are missing.
+    /// Works out the summaries that are missing. A new track may have taken the
+    /// place of one from a game.
     fn refresh(&self) {
         let stale = self.library.stale(&self.tracks);
         for id in &stale {
-            if let Ok(session) = Session::open(&self.library.files(id), &self.catalog()) {
-                let _ = self.library.summarize(id, &session, &self.tracks);
-            }
+            let _ = self.library.renew(id, &self.catalog(), &self.tracks);
+            // It may be somewhere else now.
+            self.shelf.drop(id);
         }
         if !stale.is_empty() {
             self.renew();
@@ -610,11 +625,19 @@ impl Service {
             }
             Request::Import { paths } => {
                 let imported = self.library.import(&paths, &self.catalog(), &self.tracks);
+                self.refresh();
                 self.tell_sessions(&imported.added);
                 return Ok(json!(imported));
             }
+            Request::AddCar { id, car } => {
+                let catalog = self.catalog();
+                let id = self.library.add_car(&id, car, &catalog, &self.tracks)?;
+                self.tell_sessions([&id]);
+                return Ok(json!(id));
+            }
             Request::AddExample => {
                 let id = self.add_example()?;
+                self.refresh();
                 self.tell_sessions([&id]);
                 return Ok(json!(id));
             }
@@ -659,10 +682,15 @@ impl Service {
                 store::write(&self.path.join("maths.json"), &formulas)?;
                 *lock(&self.formulas) = Arc::new(formulas);
             }
-            Request::SaveTrack { track } => self.tracks.save(track)?,
+            // It is the user's from now on.
+            Request::SaveTrack { mut track } => {
+                track.simulated = false;
+                self.tracks.save(track)?;
+            }
             Request::MoveFinish { id, metres } => {
                 let mut track = self.tracks.get(&id).ok_or(Error::NotFound)?;
                 track.move_finish(metres);
+                track.simulated = false;
                 self.tracks.save(track)?;
                 self.summarize_track(&id);
             }
@@ -705,9 +733,7 @@ impl Service {
             .map(|(id, _)| id)
             .collect();
         for id in &on_it {
-            if let Ok(session) = Session::open(&self.library.files(id), &self.catalog()) {
-                let _ = self.library.summarize(id, &session, &self.tracks);
-            }
+            let _ = self.library.renew(id, &self.catalog(), &self.tracks);
         }
         self.tell_sessions(&on_it);
     }
@@ -716,6 +742,7 @@ impl Service {
     fn add_copied(&self, id: &str, about: About) -> Result<()> {
         self.library.add(id, about, &self.catalog(), &self.tracks)?;
         self.shelf.drop(id);
+        self.refresh();
         self.tell_sessions([&id.to_owned()]);
         Ok(())
     }

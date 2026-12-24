@@ -14,12 +14,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 use studio_engine::catalog::Converter;
-use studio_engine::{Catalog, Lap, Session, foreign};
+use studio_engine::{Catalog, Choice, Lap, Session, World, foreign};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 /// A new one makes every summary come again.
-const SUMMARY: u32 = 1;
+const SUMMARY: u32 = 2;
 const ABOUT: &str = "session.json";
 const FILES: &str = "files";
 /// The IDs of sessions that came from a device and were deleted here.
@@ -41,6 +41,8 @@ pub struct About {
     pub device: Option<String>,
     /// As the logger timed them: start and end, in seconds since the beginning.
     pub laps: Vec<(f64, f64)>,
+    /// Which one of a replay. The first one is that of the player.
+    pub car: usize,
     pub summary: Option<Summary>,
 }
 
@@ -57,6 +59,22 @@ pub struct Summary {
     pub top_speed: Option<f64>,
     pub track: Option<String>,
     pub laps: Vec<Lap>,
+    /// Driven in a game.
+    pub simulated: bool,
+    /// All that the recording has. A real one has none.
+    pub cars: Vec<String>,
+    /// Of the game's track, found by its shape.
+    pub place: Option<World>,
+}
+
+impl About {
+    /// What was worked out does not count, unless it is wanted.
+    fn choice(&self) -> Choice {
+        Choice {
+            car: self.car,
+            place: None,
+        }
+    }
 }
 
 pub struct Library {
@@ -140,27 +158,89 @@ impl Library {
     /// Takes a session whose files are in place, and looks at it.
     pub fn add(&self, id: &str, about: About, catalog: &Catalog, tracks: &Tracks) -> Result<()> {
         check_id(id)?;
-        let session = Session::open(&self.files(id), catalog)?;
+        let session = Session::open(&self.files(id), catalog, &about.choice())?;
         lock(&self.sessions).insert(id.to_owned(), about);
         let mut deleted = lock(&self.deleted);
         if deleted.remove(id) {
             store::write(&self.path.join(DELETED), &*deleted)?;
         }
         drop(deleted);
-        self.summarize(id, &session, tracks).map(|_| ())
+        self.summarize(id, session, catalog, tracks)
+    }
+
+    /// Its recordings, where they belong on earth.
+    pub fn read(&self, id: &str, catalog: &Catalog) -> Result<Session> {
+        let about = self.get(id)?;
+        let choice = Choice {
+            place: about.summary.as_ref().and_then(|it| it.place),
+            ..about.choice()
+        };
+        Session::open(&self.files(id), catalog, &choice).map_err(Error::from)
+    }
+
+    /// Works out again what the list shows.
+    pub fn renew(&self, id: &str, catalog: &Catalog, tracks: &Tracks) -> Result<()> {
+        let session = Session::open(&self.files(id), catalog, &self.get(id)?.choice())?;
+        self.summarize(id, session, catalog, tracks)
+    }
+
+    /// Makes a session of another car in the same replay, or finds it.
+    pub fn add_car(
+        &self,
+        id: &str,
+        car: usize,
+        catalog: &Catalog,
+        tracks: &Tracks,
+    ) -> Result<String> {
+        let about = self.get(id)?;
+        let cars = about.summary.map(|it| it.cars).unwrap_or_default();
+        let name = cars.get(car).ok_or(Error::NotFound)?.clone();
+        let first = id.strip_suffix(&suffix(about.car)).unwrap_or(id);
+        let other = format!("{first}{}", suffix(car));
+        if self.has(&other) {
+            return Ok(other);
+        }
+        let folder = self.workspace()?;
+        link(&self.files(id), &folder.0.join(FILES))?;
+        fs::rename(&folder.0, self.path.join(&other))?;
+        let about = About {
+            name,
+            created: about.created,
+            car,
+            ..About::default()
+        };
+        self.add(&other, about, catalog, tracks)?;
+        Ok(other)
     }
 
     /// Works out what the list shows. A track that is not known yet is learned.
-    pub fn summarize(&self, id: &str, session: &Session, tracks: &Tracks) -> Result<Summary> {
+    fn summarize(
+        &self,
+        id: &str,
+        mut session: Session,
+        catalog: &Catalog,
+        tracks: &Tracks,
+    ) -> Result<()> {
         let about = self.get(id)?;
+        let place = tracks.place(&session);
+        if place.is_some() {
+            let choice = Choice {
+                place,
+                ..about.choice()
+            };
+            session = Session::open(&self.files(id), catalog, &choice)?;
+        }
         let timed = if about.laps.is_empty() {
             &session.laps
         } else {
             &about.laps
         };
-        let given: Vec<Lap> = numbered(timed, session.end());
+        let given = numbered(timed, session.end());
         let path = session.path();
-        let found = path.as_ref().and_then(|it| tracks.recognize(it, &given));
+        let game = session.simulation.as_ref();
+        let found = path
+            .as_ref()
+            .and_then(|it| tracks.recognize(it, &given, game.map(|it| it.track.as_str())));
         let (track, laps) = match found {
             Some((track, cut)) => (Some(track), agree(&given, cut)),
             None => (None, given),
@@ -176,14 +256,16 @@ impl Library {
             top_speed,
             track,
             laps,
+            simulated: game.is_some(),
+            cars: game.map(|it| it.cars.clone()).unwrap_or_default(),
+            place,
         };
         self.change(id, |it| {
             if it.created == 0.0 {
                 it.created = session.created.unwrap_or(0.0);
             }
-            it.summary = Some(summary.clone());
-        })?;
-        Ok(summary)
+            it.summary = Some(summary);
+        })
     }
 
     /// The ones whose summary is missing, from an older version, or for a track
@@ -276,7 +358,7 @@ impl Library {
             Some((id.to_owned(), store::read::<About>(&it.join(ABOUT))?))
         });
         let (id, mut about) = own.map_or((None, About::default()), |(id, it)| (Some(id), it));
-        let session = Session::open(&inside, catalog)?;
+        let session = Session::open(&inside, catalog, &about.choice())?;
         if about.created == 0.0 {
             about.created = session.created.unwrap_or_else(|| modified(&files[0]));
         }
@@ -299,7 +381,7 @@ impl Library {
         }
         fs::rename(&folder.0, self.path.join(&id))?;
         lock(&self.sessions).insert(id.clone(), about);
-        self.summarize(&id, &session, tracks)?;
+        self.summarize(&id, session, catalog, tracks)?;
         imported.added.push(id);
         Ok(())
     }
@@ -400,6 +482,30 @@ fn copy(from: &Path, to: &Path) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Nobody changes recordings, so that two sessions can share them on the disk.
+fn link(from: &Path, to: &Path) -> Result<()> {
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
+        let path = entry?.path();
+        let target = to.join(path.file_name().unwrap_or_default());
+        if path.is_dir() {
+            link(&path, &target)?;
+        } else if fs::hard_link(&path, &target).is_err() {
+            fs::copy(&path, target)?;
+        }
+    }
+    Ok(())
+}
+
+/// After the ID of the first car, for the others.
+fn suffix(car: usize) -> String {
+    if car == 0 {
+        String::new()
+    } else {
+        format!("_car{car}")
+    }
 }
 
 /// Lets another program read what this one cannot. The original stays next to

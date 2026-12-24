@@ -5,7 +5,11 @@ track map, corner by corner comparison and calculated channels. For Linux,
 Windows and macOS, with a mouse or a touch screen.
 
 - Reads the recordings of Cornera's loggers as they are, over the network or
-  from a folder, and also AiM's XRK and XRZ files, CSV, GPX and VBO.
+  from a folder, and also AiM's XRK and XRZ files, CSV (such as from RaceStudio,
+  with its laps), GPX and VBO.
+- Replays of Assetto Corsa lie on the real track, next to real laps. They are
+  marked, and never count as the best. A track of a mod is found by its shape,
+  once you drove the real one.
 - Copies a ride while the logger still records it, and then only what is new. Or
   loggers send their rides here by themselves: turn on *Automatic copy* in the
   library, and scan the code with the logger's phone app. The computer's firewall
@@ -80,9 +84,10 @@ A tag such as `v0.1.0` builds the installers and puts them into a draft release.
 
 The line of the example's circuit is from [OpenStreetMap](https://www.openstreetmap.org/copyright)
 (© OpenStreetMap contributors, ODbL), the names of circuits are from
-[Wikidata](https://www.wikidata.org) (CC0). What is known about AiM's files comes from
-[libxrk](https://github.com/m3rlin45/libxrk) (MIT). The credits of aerial images are
-shown with them.
+[Wikidata](https://www.wikidata.org) (CC0). Where the tracks of games are on earth
+(`worlds.json`) was worked out from OpenStreetMap, too, and is under the same license.
+What is known about AiM's files comes from [libxrk](https://github.com/m3rlin45/libxrk)
+(MIT). The credits of aerial images are shown with them.
 
 ## License
 

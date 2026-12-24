@@ -534,7 +534,11 @@ impl Reader {
                 },
             ])
         }));
-        Some(Found { tables, laps })
+        Some(Found {
+            tables,
+            laps,
+            simulation: None,
+        })
     }
 }
 

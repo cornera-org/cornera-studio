@@ -79,7 +79,10 @@ impl Path {
     pub fn length(&self) -> f64 {
         let steps = self.points.windows(2).zip(self.speed.iter().skip(1));
         let moving = steps.filter(|(_, speed)| **speed > 1.0);
-        moving.map(|(it, _)| distance(it[0], it[1])).sum()
+        // The sum of nothing would be -0.
+        moving
+            .map(|(it, _)| distance(it[0], it[1]))
+            .fold(0.0, |sum, it| sum + it)
     }
 
     /// Where it was at a time inside of the recording.
