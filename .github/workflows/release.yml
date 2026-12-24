@@ -81,13 +81,13 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           hdiutil attach -nobrowse -mountpoint "$RUNNER_TEMP/dmg" target/universal-apple-darwin/release/bundle/dmg/*.dmg
-          app="$RUNNER_TEMP/dmg/Cornera Studio.app"
-          codesign --verify --deep --strict --verbose=2 "$app"
-          lipo -archs "$app/Contents/MacOS/cornera-studio"
-          "$app/Contents/MacOS/cornera-studio" &
+          cp -R "$RUNNER_TEMP/dmg/Cornera Studio.app" /Applications
+          codesign --verify --deep --strict "/Applications/Cornera Studio.app"
+          lipo "/Applications/Cornera Studio.app/Contents/MacOS/cornera-studio" -verify_arch arm64 x86_64
+          open "/Applications/Cornera Studio.app"
           sleep 20
           screencapture -x started.png
-          kill $!
+          pgrep -x cornera-studio
       - uses: actions/upload-artifact@v4
         if: always() && runner.os != 'Linux'
         with:

@@ -43,6 +43,8 @@ import {
 import { defaultWorkbook, type Sheet } from "./state/workbook.ts";
 import { useAxis } from "./tiles/hooks.ts";
 
+const MAC = navigator.userAgent.includes("Mac");
+
 const SCREENS: Record<Screen, { icon: IconName; View: ComponentType }> = {
   library: { icon: "library", View: LibraryScreen },
   laps: { icon: "laps", View: LapsScreen },
@@ -285,7 +287,7 @@ export function App() {
           aria-label={words.palette.open}
           onClick={() => void openPalette()}
         >
-          <kbd>Ctrl K</kbd>
+          <kbd>{MAC ? "⌘ K" : "Ctrl K"}</kbd>
         </button>
       </header>
       <nav aria-label="Cornera Studio">

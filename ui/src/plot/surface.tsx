@@ -60,7 +60,6 @@ export function Surface({
     const size = new ResizeObserver(redraw);
     if (outer.current) size.observe(outer.current);
     const theme = colours.subscribe(redraw);
-    void document.fonts.ready.then(redraw);
     return () => {
       size.disconnect();
       theme();
