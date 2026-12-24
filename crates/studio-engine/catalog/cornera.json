@@ -15,5 +15,5 @@
     "obd.speed": { "channel": "wheel_speed" },
     "lap.lap_delta_ms": { "unit": "ms" }
   },
-  "devices": [{ "service": "_cornera-mt4._tcp", "port": 8443, "protocol": "cornera-lan-1" }]
+  "devices": [{ "service": "_cornera-mako._tcp", "port": 8443, "protocol": "cornera-lan-1" }]
 }
