@@ -6,15 +6,18 @@ mod devices;
 mod imagery;
 mod library;
 mod opened;
+mod receiving;
 mod store;
 mod tracks;
 #[cfg(feature = "ts")]
 mod types;
+mod updates;
 
 use devices::{DeviceInfo, Devices, Progress};
 use imagery::{Images, Square};
 use library::{About, Library};
 use opened::{Opened, Part, Setup, Shelf};
+use receiving::{ReceiverInfo, Receiving};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -28,6 +31,9 @@ use studio_link::Place;
 use tracks::Tracks;
 #[cfg(feature = "ts")]
 pub use types::definitions;
+
+/// Of this computer, for devices.
+const NAME: &str = "Cornera Studio";
 
 #[derive(Clone, Debug, thiserror::Error, Serialize)]
 #[serde(tag = "kind", content = "detail", rename_all = "snake_case")]
@@ -93,6 +99,7 @@ impl From<studio_link::Error> for Error {
             Link::Declined => "declined",
             Link::Busy => "busy",
             Link::Stopped => "stopped",
+            Link::PortTaken => "port_taken",
             Link::Protocol | Link::UnknownProtocol(_) => "protocol",
             Link::NotThere => return Self::NotFound,
             Link::Io(error) => return error.into(),
@@ -217,6 +224,8 @@ pub enum Request {
     SaveSettings {
         settings: Value,
     },
+    /// A newer version of this program than the running one.
+    NewerVersion,
     SaveStyle {
         id: String,
         style: Style,
@@ -256,6 +265,10 @@ pub enum Request {
         ids: Vec<String>,
     },
     StopCopy,
+    /// Lets devices send their recordings by themselves.
+    Receive {
+        on: bool,
+    },
 }
 
 /// The answer to [`Request::Start`].
@@ -272,6 +285,8 @@ pub struct Start {
     pub catalog: Catalog,
     pub settings: Value,
     pub devices: Vec<DeviceInfo>,
+    /// Nothing if no device can send anything.
+    pub receiver: Option<ReceiverInfo>,
     /// Endings of the files that can be imported.
     pub extensions: Vec<String>,
     /// The servers of images that the user has a key for.
@@ -309,6 +324,10 @@ pub enum Event {
         name: String,
         progress: Progress,
     },
+    /// A device found this computer, for example.
+    Receiver {
+        receiver: ReceiverInfo,
+    },
 }
 
 pub struct Service {
@@ -321,6 +340,7 @@ pub struct Service {
     formulas: Mutex<Arc<Vec<Formula>>>,
     catalog: Mutex<Arc<Catalog>>,
     devices: Devices,
+    receiving: Receiving,
     images: Images,
     shelf: Shelf,
 }
@@ -360,6 +380,7 @@ impl Service {
             formulas: Mutex::new(Arc::new(formulas)),
             catalog: Mutex::new(Arc::new(read_catalog(&path.join("catalog")))),
             devices: Devices::open(path.join("devices.json")),
+            receiving: Receiving::open(path.join("receiver.json")),
             images: Images::open(path.join("imagery"), path.join("keys.json")),
             shelf: Shelf::default(),
             path,
@@ -367,6 +388,10 @@ impl Service {
         let behind = Arc::downgrade(&service);
         std::thread::spawn(move || {
             if let Some(service) = behind.upgrade() {
+                if let Some(kind) = &service.catalog().receiver {
+                    service.receiving.start(kind, &service);
+                    service.tell_receiver();
+                }
                 service.refresh();
             }
         });
@@ -388,6 +413,7 @@ impl Service {
                 return Ok(Reply::Bytes(self.images.get(source, square)?));
             }
             Request::Start => json!(self.start()),
+            Request::NewerVersion => json!(updates::look(&self.path.join("versions.json"))),
             Request::FindImagery { lat, lon } => {
                 json!(self.images.find(&self.catalog().imagery, lat, lon)?)
             }
@@ -428,7 +454,8 @@ impl Service {
             | Request::ForgetDevice { .. }
             | Request::ListRecordings { .. }
             | Request::CopyRecordings { .. }
-            | Request::StopCopy => self.device_request(request)?,
+            | Request::StopCopy
+            | Request::Receive { .. } => self.device_request(request)?,
             other => {
                 self.document_request(other)?;
                 Value::Null
@@ -463,6 +490,7 @@ impl Service {
                 .collect(),
             settings: store::read(&self.path.join("settings.json")).unwrap_or_default(),
             devices: self.devices.list(),
+            receiver: self.receiver(),
             keys: self.images.known(),
             catalog: Catalog::clone(&catalog),
             folder: self.path.to_string_lossy().into_owned(),
@@ -684,6 +712,14 @@ impl Service {
         self.tell_sessions(&on_it);
     }
 
+    /// Takes a session whose files came from a device, or more of them.
+    fn add_copied(&self, id: &str, about: About) -> Result<()> {
+        self.library.add(id, about, &self.catalog(), &self.tracks)?;
+        self.shelf.drop(id);
+        self.tell_sessions([&id.to_owned()]);
+        Ok(())
+    }
+
     fn tell_devices(&self) {
         (self.emit)(Event::Devices {
             devices: self.devices.list(),
@@ -736,15 +772,17 @@ impl Service {
                         (self.emit)(Event::Progress { name, progress });
                     }
                 };
-                let mut added = |id: &str| {
-                    self.shelf.drop(id);
-                    self.tell_sessions([&id.to_owned()]);
-                };
-                let to = (&self.library, &*self.catalog(), &self.tracks);
+                let mut add = |id: &str, about| self.add_copied(id, about);
                 self.devices
-                    .copy(&name, &ids, to, &mut progress, &mut added)?;
+                    .copy(&name, &ids, &self.library, &mut progress, &mut add)?;
             }
             Request::StopCopy => self.devices.stop(),
+            Request::Receive { on } => {
+                let catalog = self.catalog();
+                let kind = catalog.receiver.as_ref().ok_or(Error::NotFound)?;
+                self.receiving.switch(on, kind, self)?;
+                return Ok(json!(self.receiver()));
+            }
             _ => unreachable!("not about a device"),
         }
         Ok(Value::Null)

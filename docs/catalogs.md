@@ -22,9 +22,10 @@ of the app.
   "devices": [
     { "service": "_my-logger._tcp", "port": 8443, "protocol": "cornera-lan-1" }
   ],
+  "receiver": { "service": "_cornera-upload._tcp", "port": 9000, "protocol": "cornera-upload-1" },
   "converters": [
     {
-      "extensions": ["xrk", "xrz"],
+      "extensions": ["ld"],
       "command": ["my-converter", "{input}", "{output}"],
       "output": "csv"
     }
@@ -59,7 +60,7 @@ The app itself only knows a few IDs: `latitude`, `longitude`, `speed` and
 ## fields
 
 What a recording calls a channel: `stream.field`, or `*.field` for any stream.
-The stream is the name of the Avro schema, or `csv`, `gpx` or `vbo`. Names
+The stream is the name of the Avro schema, or `aim`, `csv`, `gpx` or `vbo`. Names
 are in lower case with `_` for everything else, so "Oil Temp" is `oil_temp`. A
 field that is called like a channel is that channel.
 
@@ -74,6 +75,13 @@ A channel nobody knows is still there, with the ID `stream.field`.
 What a logger announces on the network (mDNS), and the protocol it speaks.
 `cornera-lan-1` is the only one so far: HTTPS with a certificate that is
 remembered from pairing, and the logger's list of recordings.
+
+## receiver
+
+How loggers send recordings to this computer by themselves: what it announces on
+the network (mDNS), its port, and the protocol. `cornera-upload-1` is the only one
+so far: HTTPS with a certificate and a key that the logger learns from a code. The
+last one counts, so this is how to use another port.
 
 ## converters
 

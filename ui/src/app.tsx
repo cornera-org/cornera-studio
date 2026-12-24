@@ -25,7 +25,9 @@ import { MathsScreen } from "./screens/maths.tsx";
 import { sessionTitle } from "./screens/names.ts";
 import { SettingsScreen } from "./screens/settings.tsx";
 import { TracksScreen } from "./screens/tracks.tsx";
+import { browse } from "./service/client.ts";
 import {
+  attempt,
   currentWorkbook,
   cursor,
   deleteWorkbook,
@@ -240,6 +242,17 @@ function Status() {
   );
 }
 
+function NewVersion() {
+  const words = useText();
+  const newer = useStudio((state) => state.newer);
+  if (!newer) return null;
+  return (
+    <button type="button" className="button" onClick={() => void attempt(browse(newer.page))}>
+      <b className="figure">{newer.version}</b> {words.settings.isOut}
+    </button>
+  );
+}
+
 function useAppearance() {
   const { theme, touch } = useStudio((state) => state.settings);
   useEffect(() => {
@@ -281,6 +294,7 @@ export function App() {
         {screen === "laps" && session && <SheetTabs />}
         <span className="grow" />
         {screen === "laps" && session && <ViewControls />}
+        <NewVersion />
         <button
           type="button"
           className="button plain"

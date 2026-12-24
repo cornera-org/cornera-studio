@@ -1,47 +1,14 @@
 //! The service as the window uses it: requests in, replies and events out.
 
+mod common;
+
+use common::{Studio, part};
 use serde_json::{Value, json};
-use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
 use studio_service::{Error, Event, Reply, Service};
 
-/// A data folder that is gone afterwards.
-struct Studio {
-    path: PathBuf,
-    service: Arc<Service>,
-    events: Arc<Mutex<Vec<Event>>>,
-}
-
 impl Studio {
-    fn new() -> Self {
-        static COUNT: AtomicUsize = AtomicUsize::new(0);
-        let number = COUNT.fetch_add(1, Ordering::Relaxed);
-        let name = format!("studio-service-{}-{number}", std::process::id());
-        let path = std::env::temp_dir().join(name);
-        let events: Arc<Mutex<Vec<Event>>> = Arc::default();
-        let heard = Arc::clone(&events);
-        let service = Service::open(path.join("data"), move |event| {
-            heard.lock().unwrap().push(event);
-        });
-        Self {
-            path,
-            service: service.unwrap(),
-            events,
-        }
-    }
-
-    fn ask(&self, request: &Value) -> Result<Reply, Error> {
-        self.service.call(&request.to_string())
-    }
-
-    fn json(&self, request: &Value) -> Value {
-        match self.ask(request) {
-            Ok(Reply::Json(text)) => serde_json::from_str(&text).unwrap(),
-            other => panic!("{request}: {other:?}"),
-        }
-    }
-
     fn example(&self) -> String {
         let id = self.json(&json!({ "do": "add_example" }));
         id.as_str().unwrap().to_owned()
@@ -76,12 +43,6 @@ impl Studio {
         let lines: Vec<_> = lines.collect();
         assert_eq!(at, bytes.len());
         (step, lines)
-    }
-}
-
-impl Drop for Studio {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.path);
     }
 }
 
@@ -374,4 +335,105 @@ fn gets_images_for_maps_once() {
     let key = json!({ "do": "save_key", "source": "keyed", "key": " secret " });
     assert!(matches!(ask(key), Ok(Reply::Json(it)) if it == r#"["keyed"]"#));
     assert_eq!(found(ask(find)), "keyed");
+}
+
+/// A file as loggers send it, except that it is not made smaller.
+fn packed(file: &[u8]) -> Vec<u8> {
+    let mut content = b"MAKO\x01".to_vec();
+    for piece in file.chunks(100) {
+        content.extend([0, u8::try_from(piece.len()).unwrap()]);
+        content.extend(piece);
+    }
+    let sum = file.iter().fold(!0_u64, |sum, byte| {
+        (0..8).fold(sum ^ u64::from(*byte), |it, _| {
+            (it >> 1)
+                ^ if it & 1 == 1 {
+                    0xc96c_5795_d787_0f42
+                } else {
+                    0
+                }
+        })
+    });
+    content.push(2);
+    content.extend((!sum).to_be_bytes());
+    // Zstandard with a window of a megabyte.
+    let mut frame = vec![0x28, 0xb5, 0x2f, 0xfd, 0, 0x50];
+    for block in content.chunks(100_000) {
+        frame.extend(&u32::try_from(block.len() << 3).unwrap().to_le_bytes()[..3]);
+        frame.extend(block);
+    }
+    frame.extend([1, 0, 0]);
+    frame
+}
+
+#[test]
+fn devices_send_their_recordings() {
+    let studio = Studio::new();
+    let start = studio.json(&json!({ "do": "start" }));
+    assert_eq!(start["receiver"]["on"], false);
+    let receiver = studio.json(&json!({ "do": "receive", "on": true }));
+    assert_eq!(
+        (&receiver["on"], &receiver["problem"]),
+        (&json!(true), &Value::Null)
+    );
+    let key = part(&receiver, "k");
+
+    let http = reqwest::blocking::Client::builder().danger_accept_invalid_certs(true);
+    let http = http.no_proxy().build().unwrap();
+    let files: Vec<_> = studio_engine::example::session(1_700_000_000.0)
+        .iter()
+        .map(|it| (format!("{}/0.ocf", it.name), studio_engine::avro::write(it)))
+        .collect();
+    let about: Vec<Value> = files
+        .iter()
+        .map(|(path, file)| json!({ "path": path, "size": file.len() }))
+        .collect();
+    let question = json!({
+        "unit": { "id": "Logger-1" },
+        "session": { "id": 7, "created": 1_700_000_000, "name": "Morning", "active": false },
+        "files": about,
+    });
+    let root = format!("https://127.0.0.1:{}", receiver["port"]);
+    let missing = || {
+        let request = http
+            .post(format!("{root}/upload/v1/session"))
+            .json(&question);
+        let answer: Value = request.bearer_auth(&key).send().unwrap().json().unwrap();
+        answer["files"].as_array().unwrap().clone()
+    };
+    let wanted = missing();
+    assert_eq!(wanted.len(), files.len());
+    for wanted in &wanted {
+        let (_, file) = files.iter().find(|it| wanted["path"] == it.0).unwrap();
+        let request = http.put(format!("{root}{}", wanted["url"].as_str().unwrap()));
+        let answer = request.bearer_auth(&key).body(packed(file)).send().unwrap();
+        assert_eq!(answer.status(), 200);
+    }
+    assert!(missing().is_empty());
+
+    let start = studio.json(&json!({ "do": "start" }));
+    let session = &start["sessions"][0];
+    assert_eq!(
+        (&session["name"], &session["device"]),
+        (&json!("Morning"), &json!("Logger-1"))
+    );
+    assert_eq!(session["laps"].as_array().unwrap().len(), 8);
+    assert_eq!(start["receiver"]["device"], "Logger-1");
+    let sessions = |it: &Event| matches!(it, Event::Sessions { .. }).then_some(());
+    let receiver = |it: &Event| matches!(it, Event::Receiver { .. }).then_some(());
+    assert!(studio.heard(sessions).is_some());
+    assert!(studio.heard(receiver).is_some());
+
+    // One that was deleted here does not come back.
+    studio.json(&json!({ "do": "delete_sessions", "ids": [session["id"]] }));
+    assert!(missing().is_empty());
+    let start = studio.json(&json!({ "do": "start" }));
+    assert_eq!(start["sessions"], json!([]));
+
+    let receiver = studio.json(&json!({ "do": "receive", "on": false }));
+    assert_eq!(
+        (&receiver["on"], &receiver["link"]),
+        (&json!(false), &Value::Null)
+    );
+    assert!(http.get(&root).send().is_err(), "it still answers");
 }

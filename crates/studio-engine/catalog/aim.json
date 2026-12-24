@@ -1,0 +1,21 @@
+{
+  "fields": {
+    "aim.inlineacc": { "channel": "accel_x" },
+    "aim.lateralacc": { "channel": "accel_y" },
+    "aim.verticalacc": { "channel": "accel_z" },
+    "aim.rollrate": { "channel": "turn_x" },
+    "aim.pitchrate": { "channel": "turn_y" },
+    "aim.yawrate": { "channel": "turn_z" },
+    "*.steerangle": { "channel": "steering" },
+    "*.steering_angle": { "channel": "steering" },
+    "*.throttle_pct": { "channel": "throttle" },
+    "*.pps": { "channel": "throttle" },
+    "*.brakepress": { "channel": "brake" },
+    "*.brk": { "channel": "brake" },
+    "*.f_brk": { "channel": "brake" },
+    "*.r_brk": { "channel": "brake_rear" },
+    "*.ect": { "channel": "water_temp" },
+    "*.oiltemp": { "channel": "oil_temp" },
+    "*.wheelspeed": { "channel": "wheel_speed" }
+  }
+}

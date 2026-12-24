@@ -170,6 +170,12 @@ impl Session {
     }
 }
 
+/// What the logger writes next to a recording once it is over.
+pub fn laps(summary: &Path) -> Vec<(f64, f64)> {
+    let read = || serde_json::from_slice::<Session>(&fs::read(summary).ok()?).ok();
+    read().unwrap_or_default().laps()
+}
+
 impl Link for Client {
     fn recordings(&self) -> Result<Vec<Recording>> {
         #[derive(Deserialize)]
@@ -206,6 +212,7 @@ impl Link for Client {
                 stays_inside(path).then(|| RemoteFile {
                     path: path.to_owned(),
                     remote: it.path.clone(),
+                    grows: is_data(path),
                     size: it.size,
                 })
             });
@@ -229,15 +236,12 @@ impl Link for Client {
         to: &Path,
         progress: &mut dyn FnMut(u64) -> ControlFlow<()>,
     ) -> Result<()> {
-        // Recordings only grow. The few other files are small, and change.
-        let grows = is_data(&file.path);
-        let have = match fs::metadata(to) {
-            Ok(it) if grows && it.len() <= file.size => it.len(),
-            _ => 0,
-        };
-        if grows && have == file.size && have > 0 {
+        let missing = file.missing(to);
+        if missing == 0 && file.grows {
             return Ok(());
         }
+        // The others change in place, also without another size.
+        let have = if file.grows { file.size - missing } else { 0 };
         let request = self.get(&format!("/sessions/v1/files/{}", file.remote));
         let request = if have > 0 {
             request.header(RANGE, format!("bytes={have}-"))
@@ -260,7 +264,7 @@ impl Link for Client {
     }
 }
 
-fn is_data(path: &str) -> bool {
+pub fn is_data(path: &str) -> bool {
     Path::new(path).extension().is_some_and(|it| it == "ocf")
 }
 

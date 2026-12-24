@@ -2,9 +2,9 @@
 
 export type JsonValue = unknown;
 
-export type Request = { "do": "start" } | { "do": "save_session", id: string, name: string, notes: string, vehicle: string | null, } | { "do": "delete_sessions", ids: Array<string>, } | { "do": "import", paths: Array<string>, } | { "do": "add_example" } | { "do": "export_csv", id: string, lap: number, channels: Array<[string, string]>, path: string, } | { "do": "export_sessions", ids: Array<string>, path: string, } | { "do": "open", id: string, } | { "do": "series", id: string, part: Part, channels: Array<string>, } | { "do": "stats", id: string, parts: Array<Part>, channels: Array<string>, condition: string | null, } | { "do": "corners", id: string, lap: number, other: string, reference: number, } | { "do": "save_maths", formulas: Array<Formula>, } | { "do": "check_formula", id: string, name: string, text: string, } | { "do": "save_track", track: Track, } | { "do": "move_finish", id: string, metres: number, } | { "do": "delete_track", id: string, } | { "do": "save_vehicle", vehicle: Vehicle, } | { "do": "delete_vehicle", id: string, } | { "do": "save_workbook", id: string, workbook: JsonValue, } | { "do": "delete_workbook", id: string, } | { "do": "save_settings", settings: JsonValue, } | { "do": "save_style", id: string, style: Style, } | { "do": "find_imagery", lat: number, lon: number, } | { "do": "image", source: string, square: Square, } | { "do": "save_key", source: string, key: string, } | { "do": "watch_devices", on: boolean, } | { "do": "pair_device", name: string, address: string, protocol: string, } | { "do": "forget_device", name: string, } | { "do": "list_recordings", name: string, } | { "do": "copy_recordings", name: string, ids: Array<string>, } | { "do": "stop_copy" };
+export type Request = { "do": "start" } | { "do": "save_session", id: string, name: string, notes: string, vehicle: string | null, } | { "do": "delete_sessions", ids: Array<string>, } | { "do": "import", paths: Array<string>, } | { "do": "add_example" } | { "do": "export_csv", id: string, lap: number, channels: Array<[string, string]>, path: string, } | { "do": "export_sessions", ids: Array<string>, path: string, } | { "do": "open", id: string, } | { "do": "series", id: string, part: Part, channels: Array<string>, } | { "do": "stats", id: string, parts: Array<Part>, channels: Array<string>, condition: string | null, } | { "do": "corners", id: string, lap: number, other: string, reference: number, } | { "do": "save_maths", formulas: Array<Formula>, } | { "do": "check_formula", id: string, name: string, text: string, } | { "do": "save_track", track: Track, } | { "do": "move_finish", id: string, metres: number, } | { "do": "delete_track", id: string, } | { "do": "save_vehicle", vehicle: Vehicle, } | { "do": "delete_vehicle", id: string, } | { "do": "save_workbook", id: string, workbook: JsonValue, } | { "do": "delete_workbook", id: string, } | { "do": "save_settings", settings: JsonValue, } | { "do": "newer_version" } | { "do": "save_style", id: string, style: Style, } | { "do": "find_imagery", lat: number, lon: number, } | { "do": "image", source: string, square: Square, } | { "do": "save_key", source: string, key: string, } | { "do": "watch_devices", on: boolean, } | { "do": "pair_device", name: string, address: string, protocol: string, } | { "do": "forget_device", name: string, } | { "do": "list_recordings", name: string, } | { "do": "copy_recordings", name: string, ids: Array<string>, } | { "do": "stop_copy" } | { "do": "receive", on: boolean, };
 
-export type Event = { "is": "sessions", sessions: Array<SessionInfo>, } | { "is": "tracks", tracks: Array<Track>, } | { "is": "devices", devices: Array<DeviceInfo>, } | { "is": "code", name: string, code: string, } | { "is": "progress", name: string, progress: Progress, };
+export type Event = { "is": "sessions", sessions: Array<SessionInfo>, } | { "is": "tracks", tracks: Array<Track>, } | { "is": "devices", devices: Array<DeviceInfo>, } | { "is": "code", name: string, code: string, } | { "is": "progress", name: string, progress: Progress, } | { "is": "receiver", receiver: ReceiverInfo, };
 
 export type Error = { "kind": "not_found" } | { "kind": "not_a_recording" } | { "kind": "no_distance" } | { "kind": "other_track" } | { "kind": "converter" } | { "kind": "formula", "detail": Mistake } | { "kind": "device", "detail": string } | { "kind": "file", "detail": string } | { "kind": "request", "detail": string };
 
@@ -13,6 +13,10 @@ export type Start = { sessions: Array<SessionInfo>, tracks: Array<Track>, vehicl
  * Names of functions and their arguments.
  */
 functions: Array<[string, string]>, catalog: Catalog, settings: JsonValue, devices: Array<DeviceInfo>,
+/**
+ * Nothing if no device can send anything.
+ */
+receiver: ReceiverInfo | null,
 /**
  * Endings of the files that can be imported.
  */
@@ -74,13 +78,38 @@ export type RemoteInfo = { id: string, name: string, created: number, active: bo
 /**
  * In metres.
  */
-distance: number, bytes: number,
+distance: number,
+/**
+ * How much of it is not on this computer yet. One that is still recording
+ * always has something new.
+ */
+missing: number,
 /**
  * The session in the library, if it is there.
  */
 copied: string | null, };
 
 export type Progress = { done: number, total: number, };
+
+export type ReceiverInfo = { on: boolean,
+/**
+ * Why nothing can arrive.
+ */
+problem: Error | null, port: number,
+/**
+ * For the phone app of the logger, as a code to scan. It is a secret.
+ */
+link: string | null,
+/**
+ * The last one that asked, since this program started.
+ */
+device: string | null, };
+
+export type Release = { version: string,
+/**
+ * Where to get it.
+ */
+page: string, };
 
 export type Part = {
 /**
@@ -209,7 +238,7 @@ channels: { [key in string]: Style },
 /**
  * What recordings call them: "stream.field", or "*.field" for any stream.
  */
-fields: { [key in string]: Field }, devices: Array<Device>, converters: Array<Converter>, imagery: Array<Imagery>, };
+fields: { [key in string]: Field }, devices: Array<Device>, receiver: Receiver | null, converters: Array<Converter>, imagery: Array<Imagery>, };
 
 export type Style = {
 /**
@@ -242,6 +271,12 @@ unit?: string, };
 export type Device = {
 /**
  * What it announces on the network (mDNS).
+ */
+service: string, port: number, protocol: string, };
+
+export type Receiver = {
+/**
+ * What this computer announces on the network (mDNS).
  */
 service: string, port: number, protocol: string, };
 

@@ -9,6 +9,8 @@ import type {
   Formula,
   Progress,
   Error as Reason,
+  ReceiverInfo,
+  Release,
   Request,
   SessionDetail,
   SessionInfo,
@@ -28,6 +30,8 @@ export interface Settings {
   touch: boolean;
   /** Aerial images under the tracks. */
   satellite: boolean;
+  /** Asks once a day whether there is a newer version. */
+  updates: boolean;
   workbook: string;
 }
 
@@ -40,6 +44,10 @@ export interface Studio {
   functions: [string, string][];
   catalog: Catalog;
   devices: DeviceInfo[];
+  /** How devices send recordings here. Nothing if none can. */
+  receiver: ReceiverInfo | null;
+  /** A newer version of this program. */
+  newer: Release | null;
   code: { name: string; code: string } | null;
   progress: { name: string; progress: Progress } | null;
   extensions: string[];
@@ -70,6 +78,7 @@ const NO_CATALOG: Catalog = {
   channels: {},
   fields: {},
   devices: [],
+  receiver: null,
   converters: [],
   imagery: [],
 };
@@ -78,6 +87,7 @@ const SETTINGS: Settings = {
   language: null,
   touch: false,
   satellite: false,
+  updates: true,
   workbook: "main",
 };
 
@@ -90,6 +100,8 @@ export const useStudio = create<Studio>(() => ({
   functions: [],
   catalog: NO_CATALOG,
   devices: [],
+  receiver: null,
+  newer: null,
   code: null,
   progress: null,
   extensions: [],
@@ -192,6 +204,9 @@ export async function start() {
       case "progress":
         set({ progress: event });
         break;
+      case "receiver":
+        set({ receiver: event.receiver });
+        break;
     }
   });
   const begun = await ask({ do: "start" });
@@ -209,11 +224,19 @@ export async function start() {
     catalog: begun.catalog,
     keys: begun.keys,
     devices: begun.devices,
+    receiver: begun.receiver,
     extensions: begun.extensions,
     folder: begun.folder,
     workbooks,
     sheet: currentWorkbook({ ...get(), workbooks }).sheets[0]?.id ?? "",
   });
+  if (settings.updates) void lookForUpdate();
+}
+
+/** Without a network, there is nothing to say. */
+export async function lookForUpdate() {
+  const newer = await ask({ do: "newer_version" }).catch(() => null);
+  set({ newer });
 }
 
 const opening = new Map<string, Promise<SessionDetail>>();

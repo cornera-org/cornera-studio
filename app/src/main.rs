@@ -29,6 +29,7 @@ async fn call(service: State<'_, Arc<Service>>, request: String) -> Result<Respo
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let folder = match std::env::var_os(DATA) {
                 Some(folder) => PathBuf::from(folder),

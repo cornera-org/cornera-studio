@@ -8,7 +8,7 @@ use std::io::Read;
 use std::sync::OnceLock;
 use std::time::Duration;
 
-/// No image of a map is nearly as large.
+/// Nothing that is asked for is nearly as large.
 const LIMIT: u64 = 8 << 20;
 
 #[derive(Debug)]
@@ -18,12 +18,13 @@ pub struct Image {
     pub fresh: Duration,
 }
 
-pub fn image(url: &str) -> Result<Image> {
-    // Made once, as it keeps connections open for the next images.
+fn get(url: &str) -> Result<Response> {
+    // Made once, as it keeps connections open for the next answers.
     static CLIENT: OnceLock<Option<Client>> = OnceLock::new();
     let client = CLIENT
         .get_or_init(|| {
             let client = Client::builder()
+                .user_agent("cornera-studio")
                 .connect_timeout(Duration::from_secs(5))
                 .timeout(Duration::from_secs(20));
             client.build().ok()
@@ -33,12 +34,25 @@ pub fn image(url: &str) -> Result<Image> {
     let url = Url::parse(url).map_err(|_| Error::NotThere)?;
     let answer = client.get(url).send().map_err(|_| Error::Unreachable)?;
     match answer.status() {
-        StatusCode::OK => {}
-        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => return Err(Error::NotAllowed),
-        status if status.is_server_error() => return Err(Error::Unreachable),
-        StatusCode::TOO_MANY_REQUESTS => return Err(Error::Unreachable),
-        _ => return Err(Error::NotThere),
+        StatusCode::OK => Ok(answer),
+        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Err(Error::NotAllowed),
+        status if status.is_server_error() => Err(Error::Unreachable),
+        StatusCode::TOO_MANY_REQUESTS => Err(Error::Unreachable),
+        _ => Err(Error::NotThere),
     }
+}
+
+pub fn text(url: &str) -> Result<String> {
+    let mut text = String::new();
+    get(url)?
+        .take(LIMIT)
+        .read_to_string(&mut text)
+        .map_err(|_| Error::Unreachable)?;
+    Ok(text)
+}
+
+pub fn image(url: &str) -> Result<Image> {
+    let answer = get(url)?;
     if !header(&answer, &CONTENT_TYPE).starts_with("image/") {
         // Some say what is wrong in a text and call it a success.
         return Err(Error::NotThere);

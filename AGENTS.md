@@ -11,6 +11,7 @@ just test    # Rust and interface tests; no device needed
 just lint    # rustfmt, clippy, Biome and tsc, as in CI
 just types   # after changing a Rust type that the interface sees
 just web     # the interface in a browser, with the real service behind it
+just test-device ../mako-sim   # pairing, copying and receiving with a virtual Mako
 ```
 
 The pre-commit hooks run the same checks.
@@ -49,5 +50,5 @@ The pre-commit hooks run the same checks.
 
 ## Text
 
-Short and precise, in English and French (`ui/src/i18n`). Values are larger than
-words. A formula mistake tells where and what, not that something failed.
+Short and precise, in every language of `ui/src/i18n`; the built-in catalog has
+the names of channels in the same ones. Values are larger than words. A formula mistake tells where and what, not that something failed.

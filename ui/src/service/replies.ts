@@ -3,6 +3,8 @@ import type {
   CornerReport,
   Imagery,
   Imported,
+  ReceiverInfo,
+  Release,
   RemoteInfo,
   Request,
   SessionDetail,
@@ -24,6 +26,8 @@ interface Replies {
   image: ArrayBuffer;
   save_key: string[];
   list_recordings: RemoteInfo[];
+  receive: ReceiverInfo;
+  newer_version: Release | null;
 }
 
 export type ReplyTo<R extends Request> = R["do"] extends keyof Replies ? Replies[R["do"]] : null;

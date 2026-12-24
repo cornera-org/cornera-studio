@@ -3,5 +3,13 @@
   "identifier": "main",
   "description": "What the interface may do besides asking the service",
   "windows": ["main"],
-  "permissions": ["core:default", "dialog:allow-open", "dialog:allow-save"]
+  "permissions": [
+    "core:default",
+    "dialog:allow-open",
+    "dialog:allow-save",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [{ "url": "https://github.com/cornera-org/studio/releases/*" }]
+    }
+  ]
 }

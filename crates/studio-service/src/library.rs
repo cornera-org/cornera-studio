@@ -7,7 +7,7 @@ use crate::tracks::Tracks;
 use crate::{Error, Result};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::{self, BufWriter};
 use std::path::{Path, PathBuf};
@@ -22,6 +22,8 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
 const SUMMARY: u32 = 1;
 const ABOUT: &str = "session.json";
 const FILES: &str = "files";
+/// The IDs of sessions that came from a device and were deleted here.
+const DELETED: &str = "deleted.json";
 /// Of the archives that this program makes. Inside, it is an ordinary zip.
 pub const ARCHIVE: &str = "zip";
 /// How much two sources may differ on a lap time and still mean the same lap.
@@ -60,6 +62,7 @@ pub struct Summary {
 pub struct Library {
     path: PathBuf,
     sessions: Mutex<BTreeMap<String, About>>,
+    deleted: Mutex<BTreeSet<String>>,
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -82,9 +85,11 @@ impl Library {
                 sessions.insert(id.to_owned(), about);
             }
         }
+        let deleted = store::read(&path.join(DELETED)).unwrap_or_default();
         Ok(Self {
             path,
             sessions: Mutex::new(sessions),
+            deleted: Mutex::new(deleted),
         })
     }
 
@@ -117,11 +122,19 @@ impl Library {
     }
 
     pub fn delete(&self, id: &str) -> Result<()> {
-        if lock(&self.sessions).remove(id).is_none() {
-            return Err(Error::NotFound);
-        }
+        let about = lock(&self.sessions).remove(id).ok_or(Error::NotFound)?;
         fs::remove_dir_all(self.path.join(id))?;
+        if about.device.is_some() {
+            let mut deleted = lock(&self.deleted);
+            deleted.insert(id.to_owned());
+            store::write(&self.path.join(DELETED), &*deleted)?;
+        }
         Ok(())
+    }
+
+    /// Whether somebody wanted it to go. Copying it again makes up for that.
+    pub fn was_deleted(&self, id: &str) -> bool {
+        lock(&self.deleted).contains(id)
     }
 
     /// Takes a session whose files are in place, and looks at it.
@@ -129,13 +142,23 @@ impl Library {
         check_id(id)?;
         let session = Session::open(&self.files(id), catalog)?;
         lock(&self.sessions).insert(id.to_owned(), about);
+        let mut deleted = lock(&self.deleted);
+        if deleted.remove(id) {
+            store::write(&self.path.join(DELETED), &*deleted)?;
+        }
+        drop(deleted);
         self.summarize(id, &session, tracks).map(|_| ())
     }
 
     /// Works out what the list shows. A track that is not known yet is learned.
     pub fn summarize(&self, id: &str, session: &Session, tracks: &Tracks) -> Result<Summary> {
         let about = self.get(id)?;
-        let given: Vec<Lap> = numbered(&about.laps, session.end());
+        let timed = if about.laps.is_empty() {
+            &session.laps
+        } else {
+            &about.laps
+        };
+        let given: Vec<Lap> = numbered(timed, session.end());
         let path = session.path();
         let found = path.as_ref().and_then(|it| tracks.recognize(it, &given));
         let (track, laps) = match found {
@@ -259,10 +282,12 @@ impl Library {
         }
         if about.name.is_empty() && files[0].is_file() {
             let name = files[0].file_stem().unwrap_or_default();
-            // A number is the name of a part, not of a session.
-            about.name = Some(name.to_string_lossy().into_owned())
-                .filter(|it| it.parse::<u64>().is_err())
-                .unwrap_or_default();
+            about.name = name.to_string_lossy().into_owned();
+            let own = files[0].extension().is_some_and(|it| it == "ocf");
+            if own && about.name.parse::<u64>().is_ok() {
+                // That is the number of a part, not the name of a session.
+                about.name.clear();
+            }
         }
         let id = match id {
             Some(id) => id,

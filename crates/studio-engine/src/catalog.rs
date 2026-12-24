@@ -6,9 +6,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 
-const BUILT_IN: [&str; 3] = [
+const BUILT_IN: [&str; 4] = [
     include_str!("../catalog/standard.json"),
     include_str!("../catalog/cornera.json"),
+    include_str!("../catalog/aim.json"),
     include_str!("../catalog/imagery.json"),
 ];
 
@@ -21,6 +22,7 @@ pub struct Catalog {
     /// What recordings call them: "stream.field", or "*.field" for any stream.
     pub fields: BTreeMap<String, Field>,
     pub devices: Vec<Device>,
+    pub receiver: Option<Receiver>,
     pub converters: Vec<Converter>,
     pub imagery: Vec<Imagery>,
 }
@@ -62,6 +64,16 @@ pub struct Field {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Device {
     /// What it announces on the network (mDNS).
+    pub service: String,
+    pub port: u16,
+    pub protocol: String,
+}
+
+/// How devices send recordings to this program by themselves.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct Receiver {
+    /// What this computer announces on the network (mDNS).
     pub service: String,
     pub port: u16,
     pub protocol: String,
@@ -172,7 +184,9 @@ mod tests {
                 "{id}"
             );
             assert!(
-                style.name.contains_key("en") && style.name.contains_key("fr"),
+                ["en", "fr", "de", "it", "es"]
+                    .iter()
+                    .all(|it| style.name.contains_key(*it)),
                 "{id}"
             );
         }

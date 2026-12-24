@@ -665,6 +665,13 @@ kbd {
   text-align: center;
 }
 
+.scancode {
+  justify-self: center;
+  width: min(300px, 80vw);
+  border-radius: var(--radius);
+  background: #fff;
+}
+
 /* Worksheets. */
 
 .laps {

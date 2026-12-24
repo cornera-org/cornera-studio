@@ -14,6 +14,9 @@ pub struct Session {
     pub channels: Vec<Channel>,
     /// When it began, as Unix time in seconds, if the recording tells.
     pub created: Option<f64>,
+    /// As the logger timed them, if the recording tells: start and end, in
+    /// seconds since it began.
+    pub laps: Vec<(f64, f64)>,
 }
 
 impl Session {
@@ -36,12 +39,15 @@ impl Session {
                 })
                 .collect()
         });
-        tables.extend(
-            others
-                .iter()
-                .filter_map(|it| foreign::read(it, catalog).ok()),
-        );
-        let session = Self::from_tables(tables, catalog);
+        let mut laps = Vec::new();
+        for file in others {
+            if let Ok(found) = foreign::read(&file, catalog) {
+                tables.extend(found.tables);
+                laps.extend(found.laps);
+            }
+        }
+        let mut session = Self::from_tables(tables, catalog);
+        session.laps = laps;
         if session.channels.is_empty() {
             return Err(Error::NotARecording);
         }

@@ -3,7 +3,14 @@ import { Field, Switch, TextInput } from "../parts/fields.tsx";
 import { ask } from "../service/client.ts";
 import { forgetPlaces } from "../service/images.ts";
 import type { Imagery } from "../service/types.ts";
-import { attempt, languageOf, saveSettings, useStudio, useText } from "../state/studio.ts";
+import {
+  attempt,
+  languageOf,
+  lookForUpdate,
+  saveSettings,
+  useStudio,
+  useText,
+} from "../state/studio.ts";
 
 declare const __VERSION__: string;
 
@@ -58,12 +65,17 @@ export function SettingsScreen() {
           />
         </Field>
         <Field label={words.settings.language} inline>
-          <Switch
-            label={words.settings.language}
+          <select
+            className="input"
             value={language}
-            options={Object.entries(languages) as [Language, string][]}
-            onChange={(it) => saveSettings({ language: it })}
-          />
+            onChange={(event) => saveSettings({ language: event.target.value as Language })}
+          >
+            {Object.entries(languages).map(([id, name]) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
         </Field>
         <Field label={words.settings.touch} inline>
           <input
@@ -80,9 +92,21 @@ export function SettingsScreen() {
         <Field label={words.settings.folder}>
           <input className="input figure" readOnly value={folder} />
         </Field>
-        <p className="quiet">
-          {words.settings.version} <b className="figure">{__VERSION__}</b>
-        </p>
+        <h2 style={{ marginTop: 14 }}>
+          {words.settings.version} <span className="figure">{__VERSION__}</span>
+        </h2>
+        <Field label={words.settings.updates} inline>
+          <input
+            type="checkbox"
+            checked={settings.updates}
+            onChange={(event) => {
+              const updates = event.target.checked;
+              saveSettings({ updates });
+              if (updates) void lookForUpdate();
+              else useStudio.setState({ newer: null });
+            }}
+          />
+        </Field>
       </div>
     </div>
   );

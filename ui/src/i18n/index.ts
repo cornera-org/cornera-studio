@@ -1,11 +1,20 @@
 import type { Catalog, Problem } from "../service/types.ts";
+import { de } from "./de.ts";
 import { type Dictionary, en } from "./en.ts";
+import { es } from "./es.ts";
 import { fr } from "./fr.ts";
+import { it } from "./it.ts";
 
 export type { Dictionary };
-export const dictionaries = { en, fr };
+export const dictionaries = { en, fr, de, it, es };
 export type Language = keyof typeof dictionaries;
-export const languages: Record<Language, string> = { en: "English", fr: "Français" };
+export const languages: Record<Language, string> = {
+  en: "English",
+  fr: "Français",
+  de: "Deutsch",
+  it: "Italiano",
+  es: "Español",
+};
 
 export function systemLanguage(): Language {
   const found = navigator.languages.map((it) => it.slice(0, 2)).find((it) => it in dictionaries);

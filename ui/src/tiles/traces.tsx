@@ -37,6 +37,9 @@ export interface TracesSettings {
 const OTHERS = 6;
 
 const LEFT = 58;
+/** The least that a pane of time differences shows, in seconds. Two laps that
+ * are the same are a flat line then, and not enlarged noise. */
+const LEAST = 0.05;
 const RIGHT = 10;
 const TOP = 22;
 const BOTTOM = 26;
@@ -63,7 +66,10 @@ function scaleOf(pane: Pane, looks: ChannelLook[], lines: (Line | null | undefin
       high = Math.max(high, line.max);
     }
   }
-  if (looks.some((it) => it.id === DELTA)) [low, high] = [Math.min(low, 0), Math.max(high, 0)];
+  if (looks.some((it) => it.id === DELTA)) {
+    [low, high] = [Math.min(low, 0), Math.max(high, 0)];
+    if (high - low < LEAST) [low, high] = [low - LEAST, high + LEAST];
+  }
   const nice = niceRange(low, high);
   const known = (part: "min" | "max") => pane[part] ?? looks[0]?.[part];
   return { low: known("min") ?? nice[0], high: known("max") ?? nice[1] };
@@ -200,10 +206,10 @@ function Traces({ settings, configure }: TileProps<TracesSettings>) {
         context.textAlign = "right";
         const decimals = Math.max(placesOf(low), placesOf(high));
         context.textBaseline = "top";
-        context.fillText(number(high, decimals), LEFT - 7, area.y + 2);
+        context.fillText(number(high, decimals), LEFT - 7, area.y + 2, LEFT - 9);
         context.textBaseline = "bottom";
         if (place.height > 30) {
-          context.fillText(number(low, decimals), LEFT - 7, area.y + area.height - 1);
+          context.fillText(number(low, decimals), LEFT - 7, area.y + area.height - 1, LEFT - 9);
         }
 
         context.save();

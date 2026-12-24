@@ -3,6 +3,7 @@
 //!
 //! Nothing here touches the network or the screen.
 
+mod aim;
 pub mod avro;
 pub mod catalog;
 pub mod channel;

@@ -3,8 +3,7 @@
 
 use crate::library::{About, Library, date, short};
 use crate::store::{self, lock};
-use crate::tracks::Tracks;
-use crate::{Error, Result};
+use crate::{Error, NAME, Result};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -13,7 +12,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use studio_engine::Catalog;
-use studio_link::{Access, Finder, Place, Recording};
+use studio_link::{Access, Finder, Place};
 
 #[derive(Clone, Serialize, Deserialize)]
 struct Known {
@@ -52,8 +51,10 @@ pub struct RemoteInfo {
     pub best: Option<f64>,
     /// In metres.
     pub distance: f64,
+    /// How much of it is not on this computer yet. One that is still recording
+    /// always has something new.
     #[cfg_attr(feature = "ts", ts(type = "number"))]
-    pub bytes: u64,
+    pub missing: u64,
     /// The session in the library, if it is there.
     pub copied: Option<String>,
 }
@@ -142,7 +143,7 @@ impl Devices {
             }
             saved.id.clone()
         };
-        let (name, access) = studio_link::pair(place, &id, "Cornera Studio", show_code)?;
+        let (name, access) = studio_link::pair(place, &id, NAME, show_code)?;
         let mut place = place.clone();
         if !name.is_empty() {
             place.name = name;
@@ -176,15 +177,19 @@ impl Devices {
             .recordings()?
             .into_iter()
             .map(|it| {
-                let own = own_id(name, &it);
+                let own = own_id(name, &it.id, it.created);
+                let (known, folder) = (library.has(&own), library.files(&own));
+                // The others may change later, which alone is nothing to copy for.
+                let files = it.files.iter().filter(|it| it.grows || !known);
+                let missing = files.map(|it| it.missing(&folder.join(&it.path)));
                 RemoteInfo {
                     created: it.created,
                     active: it.active,
                     laps: it.laps.len() as u32,
                     best: it.laps.iter().map(|it| it.1 - it.0).reduce(f64::min),
                     distance: it.distance,
-                    bytes: it.files.iter().map(|it| it.size).sum(),
-                    copied: library.has(&own).then_some(own),
+                    missing: missing.sum(),
+                    copied: known.then_some(own),
                     name: it.name,
                     id: it.id,
                 }
@@ -198,30 +203,39 @@ impl Devices {
         self.stop.store(true, Ordering::Relaxed);
     }
 
-    /// Copies recordings and gives the new sessions one by one. What an earlier
-    /// copy already got does not come again.
+    /// Copies recordings and lets the library take them one by one. What an earlier copy
+    /// already got does not come again, so one that is still recording can come
+    /// in parts.
     pub fn copy(
         &self,
         name: &str,
         ids: &[String],
-        (library, catalog, tracks): (&Library, &Catalog, &Tracks),
+        library: &Library,
         progress: &mut dyn FnMut(&Progress),
-        added: &mut dyn FnMut(&str),
+        add: &mut dyn FnMut(&str, About) -> Result<()>,
     ) -> Result<()> {
         self.stop.store(false, Ordering::Relaxed);
         let link = self.link(name)?;
         let mut wanted = link.recordings()?;
-        wanted.retain(|it| ids.contains(&it.id) && !it.active);
-        let sizes = wanted.iter().flat_map(|it| &it.files).map(|it| it.size);
+        wanted.retain(|it| ids.contains(&it.id));
+        let wanted = wanted.into_iter().map(|it| {
+            let id = own_id(name, &it.id, it.created);
+            let folder = library.files(&id);
+            (id, folder, it)
+        });
+        let wanted: Vec<_> = wanted.collect();
+        let missing = wanted.iter().flat_map(|(_, folder, it)| {
+            let files = it.files.iter();
+            files.map(|it| it.missing(&folder.join(&it.path)))
+        });
         let mut state = Progress {
             done: 0,
-            total: sizes.sum(),
+            total: missing.sum(),
         };
-        for recording in wanted {
-            let id = own_id(name, &recording);
-            let folder = library.files(&id);
+        for (id, folder, recording) in wanted {
             for file in &recording.files {
-                let before = state.done;
+                let to = folder.join(&file.path);
+                let after = state.done + file.missing(&to);
                 let mut count = |bytes| {
                     state.done += bytes;
                     progress(&state);
@@ -231,8 +245,8 @@ impl Devices {
                         ControlFlow::Continue(())
                     }
                 };
-                link.fetch(file, &folder.join(&file.path), &mut count)?;
-                state.done = before + file.size;
+                link.fetch(file, &to, &mut count)?;
+                state.done = after;
             }
             let mut about = library.get(&id).unwrap_or_else(|_| About {
                 name: recording.name,
@@ -242,9 +256,8 @@ impl Devices {
             });
             about.laps = recording.laps;
             // One that never got anything to record is not worth a stop.
-            match library.add(&id, about, catalog, tracks) {
-                Ok(()) => added(&id),
-                Err(Error::NotARecording) => {}
+            match add(&id, about) {
+                Ok(()) | Err(Error::NotARecording) => {}
                 Err(error) => return Err(error),
             }
         }
@@ -252,9 +265,10 @@ impl Devices {
     }
 }
 
-/// Devices use an ID again once its session is deleted.
-fn own_id(device: &str, recording: &Recording) -> String {
+/// The same however a recording comes. Devices use an ID again once its session
+/// is deleted.
+pub fn own_id(device: &str, id: &str, created: f64) -> String {
     let mut hash = Sha256::new();
-    hash.update(format!("{device}/{}/{}", recording.id, recording.created));
-    format!("{}_{}", date(recording.created), short(hash))
+    hash.update(format!("{device}/{id}/{created}"));
+    format!("{}_{}", date(created), short(hash))
 }

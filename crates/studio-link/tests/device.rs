@@ -48,13 +48,19 @@ fn answer(request: &Request) -> (u16, Vec<u8>) {
         "/sessions/v1/files" => json(json!({ "sessions": [
             { "id": 3, "created": 1000, "files": [
                 { "path": "3/1/0.ocf", "size": DATA.len() },
+                { "path": "3/properties.json", "size": 2 },
                 { "path": "3/../../evil", "size": 1 },
             ] },
             { "id": 2, "created": 900, "files": [{ "path": "2/properties.json", "size": 133 }] },
         ] })),
         "/sessions/v1/files/3/1/0.ocf" => match request.from {
+            Some(from) if from >= DATA.len() => (416, Vec::new()),
             Some(from) => (206, DATA[from..].to_vec()),
             None => (200, DATA.to_vec()),
+        },
+        "/sessions/v1/files/3/properties.json" => match request.from {
+            Some(_) => (416, Vec::new()),
+            None => (200, b"{}".to_vec()),
         },
         _ => (404, Vec::new()),
     }
@@ -153,7 +159,7 @@ fn pairs_and_copies() {
     assert_eq!(recording.laps, [(5.0, 35.0)]);
     assert_eq!(
         recording.files.len(),
-        1,
+        2,
         "the path to elsewhere is left out"
     );
     assert_eq!(recording.files[0].path, "1/0.ocf");
@@ -168,10 +174,27 @@ fn pairs_and_copies() {
         came += bytes;
         ControlFlow::Continue(())
     };
-    link.fetch(&recording.files[0], &file, &mut count).unwrap();
-    link.fetch(&recording.files[0], &file, &mut count).unwrap();
+    let remote = &recording.files[0];
+    assert_eq!(remote.missing(&file), 6);
+    link.fetch(remote, &file, &mut count).unwrap();
+    assert_eq!(remote.missing(&file), 0);
+    link.fetch(remote, &file, &mut count).unwrap();
     assert_eq!(came, 6);
     assert_eq!(std::fs::read(&file).unwrap(), DATA);
+    // Something else has its place, so it comes again as a whole.
+    std::fs::write(&file, b"longer than the recording").unwrap();
+    assert_eq!(remote.missing(&file), remote.size);
+    link.fetch(remote, &file, &mut |_| ControlFlow::Continue(()))
+        .unwrap();
+    assert_eq!(std::fs::read(&file).unwrap(), DATA);
+    // It may have changed without another size, so it always comes again.
+    let (remote, file) = (&recording.files[1], folder.join("properties.json"));
+    for before in ["", "[]"] {
+        std::fs::write(&file, before).unwrap();
+        link.fetch(remote, &file, &mut |_| ControlFlow::Continue(()))
+            .unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), b"{}");
+    }
     std::fs::remove_dir_all(&folder).unwrap();
 }
 

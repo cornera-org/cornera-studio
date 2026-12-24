@@ -23,6 +23,8 @@ interface Host {
   /** Lets people choose files or folders. Nothing if they changed their mind. */
   pick(what: { folder?: boolean; extensions?: string[] }): Promise<string[]>;
   saveAs(name: string): Promise<string | null>;
+  /** Shows a page in the browser. */
+  browse(url: string): Promise<unknown>;
   /** Files that are dragged into the window. */
   onDrop(handler: (what: { over: boolean; paths?: string[] }) => void): () => void;
 }
@@ -45,6 +47,7 @@ async function app(): Promise<Host> {
       return found ?? [];
     },
     saveAs: (name) => dialog.save({ defaultPath: name }),
+    browse: (url) => core.invoke("plugin:opener|open_url", { url }),
     onDrop(handler) {
       const stop = webview.getCurrentWebview().onDragDropEvent(({ payload }) => {
         if (payload.type === "drop") handler({ over: false, paths: payload.paths });
@@ -71,6 +74,7 @@ function browser(): Host {
       return path ? [path] : [];
     },
     saveAs: async (name) => window.prompt("Path", name),
+    browse: async (url) => window.open(url, "_blank", "noreferrer"),
     onDrop: () => () => {},
   };
 }
@@ -96,6 +100,10 @@ export async function pick(what: Parameters<Host["pick"]>[0]) {
 
 export async function saveAs(name: string) {
   return (await host).saveAs(name);
+}
+
+export async function browse(url: string) {
+  return (await host).browse(url);
 }
 
 export function onDrop(handler: Parameters<Host["onDrop"]>[0]): () => void {

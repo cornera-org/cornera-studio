@@ -5,10 +5,13 @@
 
 mod cornera_lan;
 mod finder;
+mod pack;
 mod pinned;
+mod receiver;
 pub mod web;
 
 pub use finder::Finder;
+pub use receiver::{Arrival, Identity, Receiver, Shelf};
 
 use serde::{Deserialize, Serialize};
 use std::ops::ControlFlow;
@@ -55,7 +58,21 @@ pub struct RemoteFile {
     pub path: String,
     /// What the device calls it.
     remote: String,
+    /// Only gets longer, as recordings do. The few other files are small, and
+    /// change.
+    pub grows: bool,
     pub size: u64,
+}
+
+impl RemoteFile {
+    /// How much is still to come, if a part of it is here already.
+    pub fn missing(&self, here: &Path) -> u64 {
+        match std::fs::metadata(here).map(|it| it.len()) {
+            Ok(length) if self.grows && length <= self.size => self.size - length,
+            Ok(length) if length == self.size => 0,
+            _ => self.size,
+        }
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -81,6 +98,8 @@ pub enum Error {
     NotThere,
     #[error("stopped")]
     Stopped,
+    #[error("another program uses the port")]
+    PortTaken,
     #[error("cannot write: {0}")]
     Io(#[from] std::io::Error),
 }

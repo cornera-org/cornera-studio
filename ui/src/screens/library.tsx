@@ -21,6 +21,7 @@ import {
 } from "../state/studio.ts";
 import { useLook } from "../tiles/hooks.ts";
 import { clockText, dayText, trackName } from "./names.ts";
+import { ReceiverCard } from "./receiver.tsx";
 
 /* The list. */
 
@@ -341,14 +342,13 @@ function DeviceCard({ device }: { device: DeviceInfo }) {
     if (known) void work(look, !near);
   }, [known, near]);
 
-  const fresh = (recordings ?? []).filter((it) => !it.copied && !it.active);
+  const fresh = (recordings ?? []).filter((it) => it.missing > 0);
   const copy = (ids: string[]) =>
     work(async () => {
       await ask({ do: "copy_recordings", name, ids });
       await look();
     });
-  const size = fresh.reduce((sum, it) => sum + it.bytes, 0);
-  const riding = recordings?.some((it) => it.active && it.laps > 0);
+  const size = fresh.reduce((sum, it) => sum + it.missing, 0);
   return (
     <div className="card">
       <div className="row">
@@ -367,12 +367,13 @@ function DeviceCard({ device }: { device: DeviceInfo }) {
               openMenu(event.currentTarget, [
                 ...(recordings ?? []).slice(0, 30).map((it) => ({
                   text: `${dayText(it.created)} ${clockText(it.created)} · ${lapTime(it.best)}`,
-                  key: it.active
-                    ? words.devices.recording
-                    : it.copied
-                      ? words.devices.copied
-                      : bytes(it.bytes),
-                  off: busy || it.active || it.copied !== null,
+                  key: [
+                    it.active ? words.devices.recording : "",
+                    it.missing > 0 ? bytes(it.missing) : words.devices.copied,
+                  ]
+                    .filter(Boolean)
+                    .join(" · "),
+                  off: busy || it.missing === 0,
                   do: () => void copy([it.id]),
                 })),
                 "line",
@@ -430,9 +431,7 @@ function DeviceCard({ device }: { device: DeviceInfo }) {
         </>
       )}
       {known && recordings && !progress && fresh.length === 0 && (
-        <span className="quiet">
-          {riding ? words.devices.stillRecording : words.devices.upToDate}
-        </span>
+        <span className="quiet">{words.devices.upToDate}</span>
       )}
       {known && fresh.length > 0 && !progress && (
         <button
@@ -481,6 +480,7 @@ function Sources() {
       ))}
       {devices.length === 0 && <p className="quiet">{words.devices.none}</p>}
       <TextInput value="" placeholder={words.devices.address} onCommit={addAddress} />
+      <ReceiverCard />
       <span className="label">{words.library.import}</span>
       <div className="dropzone">
         <span>{words.library.drop}</span>

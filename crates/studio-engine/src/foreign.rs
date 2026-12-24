@@ -1,13 +1,31 @@
-//! Files of other loggers and apps, read as they are: CSV, GPX and Racelogic
-//! VBO. What their columns mean is up to the catalog.
+//! Files of other loggers and apps, read as they are: CSV, GPX, Racelogic VBO
+//! and AiM XRK. What their columns mean is up to the catalog.
 
+use crate::aim;
 use crate::avro::{Column, Table};
 use crate::catalog::Catalog;
 use crate::units::Unit;
 use crate::{Error, Result};
 use std::path::Path;
 
-pub const EXTENSIONS: [&str; 3] = ["csv", "gpx", "vbo"];
+pub const EXTENSIONS: [&str; 5] = ["csv", "gpx", "vbo", "xrk", "xrz"];
+
+/// What there is in a file.
+#[derive(Default)]
+pub struct Found {
+    pub tables: Vec<Table>,
+    /// As the logger timed them: start and end, in seconds since the beginning.
+    pub laps: Vec<(f64, f64)>,
+}
+
+impl From<Table> for Found {
+    fn from(table: Table) -> Self {
+        Self {
+            tables: vec![table],
+            laps: Vec::new(),
+        }
+    }
+}
 
 fn extension(path: &Path) -> Option<String> {
     Some(path.extension()?.to_str()?.to_lowercase())
@@ -17,21 +35,33 @@ pub fn reads(path: &Path) -> bool {
     extension(path).is_some_and(|it| EXTENSIONS.contains(&it.as_str()))
 }
 
-pub fn read(path: &Path, catalog: &Catalog) -> Result<Table> {
+pub fn read(path: &Path, catalog: &Catalog) -> Result<Found> {
     let bytes = std::fs::read(path)?;
+    let kind = extension(path).unwrap_or_default();
+    let mut found = match kind.as_str() {
+        "xrk" | "xrz" => aim::read(&bytes),
+        _ => text(bytes, &kind, catalog).map(Found::from),
+    }
+    .unwrap_or_default();
+    let filled = |it: &Table| it.rows() > 1 && it.columns.len() > 1;
+    found.tables.retain(filled);
+    if found.tables.is_empty() {
+        return Err(Error::NotARecording);
+    }
+    Ok(found)
+}
+
+fn text(bytes: Vec<u8>, kind: &str, catalog: &Catalog) -> Option<Table> {
     // Old programs write Latin-1, where only units have special letters.
     let text = String::from_utf8(bytes)
         .unwrap_or_else(|it| it.as_bytes().iter().map(|it| char::from(*it)).collect());
     let text = text.trim_start_matches('\u{feff}');
-    let found = match extension(path).as_deref() {
-        Some("csv") => csv(text, catalog),
-        Some("gpx") => gpx(text),
-        Some("vbo") => vbo(text),
+    match kind {
+        "csv" => csv(text, catalog),
+        "gpx" => gpx(text),
+        "vbo" => vbo(text),
         _ => None,
-    };
-    found
-        .filter(|it| it.rows() > 1 && it.columns.len() > 1)
-        .ok_or(Error::NotARecording)
+    }
 }
 
 /// A name that formulas can use: lower case, with underscores.
@@ -47,7 +77,7 @@ pub fn slug(name: &str) -> String {
     slug.trim_end_matches('_').to_owned()
 }
 
-fn column(name: &str, unit: &str, values: Vec<f64>) -> Column {
+pub fn column(name: &str, unit: &str, values: Vec<f64>) -> Column {
     Column {
         name: name.to_owned(),
         unit: Some(unit.to_owned()),
@@ -183,7 +213,7 @@ fn csv(text: &str, catalog: &Catalog) -> Option<Table> {
 }
 
 /// "2026-09-12T09:40:00.5Z" as Unix time.
-fn instant(text: &str) -> Option<f64> {
+pub fn instant(text: &str) -> Option<f64> {
     let (date, clock) = text.trim().trim_end_matches('Z').split_once('T')?;
     let mut date = date.split('-').map(|it| it.parse::<i64>().ok());
     let (year, month, day) = (date.next()??, date.next()??, date.next()??);

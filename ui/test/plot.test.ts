@@ -107,5 +107,5 @@ test("steps of time are round on a clock", () => {
   expect([niceTimeStep(100, 6), niceTimeStep(3, 6), niceTimeStep(90_000, 6)]).toEqual([
     30, 0.5, 18_000,
   ]);
-  expect([placesOf(2.5), placesOf(-0.30000000000000004), placesOf(200)]).toEqual([1, 1, 0]);
+  expect([2.5, -0.30000000000000004, 200, 1e-7, 0.025].map(placesOf)).toEqual([1, 1, 0, 0, 3]);
 });

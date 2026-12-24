@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { en } from "../src/i18n/en.ts";
 import { bytes, decimalsFor, lapTime, metres, number, signed } from "../src/i18n/format.ts";
-import { fr } from "../src/i18n/fr.ts";
+import { dictionaries } from "../src/i18n/index.ts";
 import { search } from "../src/parts/chooser.tsx";
 import { formulaName } from "../src/screens/maths.tsx";
 
@@ -41,7 +41,7 @@ test("names of formulas can be used in others", () => {
   expect(formulaName("!!")).toBe("");
 });
 
-test("both languages have texts of the same kind", () => {
+test("all languages have texts of the same kind", () => {
   const compare = (a: object, b: object, path: string) => {
     for (const [key, value] of Object.entries(a)) {
       const other = (b as Record<string, unknown>)[key];
@@ -49,6 +49,8 @@ test("both languages have texts of the same kind", () => {
       if (typeof value === "object") compare(value, other as object, `${path}.${key}`);
     }
   };
-  compare(en, fr, "en");
-  compare(fr, en, "fr");
+  for (const [language, texts] of Object.entries(dictionaries)) {
+    compare(en, texts, language);
+    compare(texts, en, language);
+  }
 });

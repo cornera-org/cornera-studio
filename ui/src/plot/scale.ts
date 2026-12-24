@@ -18,7 +18,8 @@ export function niceTimeStep(span: number, count: number): number {
 
 /** How many decimals it takes to write a round value. */
 export function placesOf(value: number): number {
-  return (String(Number(value.toPrecision(6))).split(".")[1] ?? "").length;
+  // Tiny ones would be written as 1e-7.
+  return (String(Number(value.toFixed(6))).split(".")[1] ?? "").length;
 }
 
 export function ticks(from: number, to: number, step: number): number[] {

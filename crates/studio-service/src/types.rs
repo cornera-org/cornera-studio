@@ -2,6 +2,7 @@
 
 use crate::{
     Error, Event, Request, SessionInfo, Start, Vehicle, devices, imagery, library, opened,
+    receiving, updates,
 };
 use studio_engine::{Lap, catalog, corners, grid, maths, stats, track};
 use ts_rs::{Config, TS};
@@ -27,6 +28,8 @@ pub fn definitions() -> String {
         devices::DeviceInfo,
         devices::RemoteInfo,
         devices::Progress,
+        receiving::ReceiverInfo,
+        updates::Release,
         opened::Part,
         opened::LapInfo,
         opened::ChannelInfo,
@@ -46,6 +49,7 @@ pub fn definitions() -> String {
         catalog::Style,
         catalog::Field,
         catalog::Device,
+        catalog::Receiver,
         catalog::Converter,
         catalog::Imagery,
         imagery::Square,
