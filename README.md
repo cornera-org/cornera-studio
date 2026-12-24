@@ -15,6 +15,18 @@ Windows and macOS, with a mouse or a touch screen.
   can add other servers.
 - Formulas know their units: see [docs/maths.md](docs/maths.md).
 
+## Install
+
+From the [releases](https://github.com/cornera-org/cornera-studio/releases):
+
+| | |
+|---|---|
+| Windows | `…x64-setup.exe`. The installer is not signed: choose *More info*, then *Run anyway*. |
+| macOS 13.1 or later | `…universal.dmg`. The app is not notarized: open it once, then allow it in *System Settings → Privacy & Security*. |
+| Debian, Ubuntu | `…amd64.deb` |
+| Fedora | `…x86_64.rpm` |
+| Other Linux | `…amd64.AppImage`. Make it executable, then start it. |
+
 ## Data
 
 Everything is plain files in the app's data folder (Settings shows where):

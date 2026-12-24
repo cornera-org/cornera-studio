@@ -53,7 +53,9 @@ jobs:
       - name: Build
         working-directory: app
         shell: bash
-        run: node ../ui/node_modules/@tauri-apps/cli/tauri.js build ${{ matrix.arguments }}
+        run: |
+          node ../tools/notices.mjs ../target/THIRD-PARTY.txt
+          node ../ui/node_modules/@tauri-apps/cli/tauri.js build --config release.conf.json ${{ matrix.arguments }}
       - uses: actions/upload-artifact@v4
         with:
           name: installers-${{ runner.os }}
@@ -109,6 +111,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          cd installers
-          find . -type f -printf '%P\0' | xargs -0 sha256sum > SHA256SUMS
-          find . -type f -print0 | xargs -0 gh release create "$GITHUB_REF_NAME" --draft --title "$GITHUB_REF_NAME"
+          mkdir files
+          # GitHub does not keep the spaces in names.
+          find installers -type f -print0 | while IFS= read -r -d '' file; do
+            name=$(basename "$file")
+            mv "$file" "files/${name// /-}"
+          done
+          cd files
+          sha256sum -- * > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --draft --title "Cornera Studio ${GITHUB_REF_NAME#v}" -- *

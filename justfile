@@ -14,7 +14,8 @@ dev:
 
 # The app and its installers for this system.
 build:
-    cd app && ../ui/node_modules/.bin/tauri build
+    node tools/notices.mjs target/THIRD-PARTY.txt
+    cd app && ../ui/node_modules/.bin/tauri build --config release.conf.json
 
 # The interface in a browser instead, at http://127.0.0.1:1421.
 web data="target/web":

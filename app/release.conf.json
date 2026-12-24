@@ -1,0 +1,4 @@
+{
+  "$schema": "../ui/node_modules/@tauri-apps/cli/config.schema.json",
+  "bundle": { "resources": { "../target/THIRD-PARTY.txt": "THIRD-PARTY.txt" } }
+}
