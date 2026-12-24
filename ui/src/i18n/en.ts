@@ -74,6 +74,7 @@ export const en = {
     pairHint: "Turn on pairing mode on the device first.",
     code: "Compare with the device, and confirm there",
     recording: "Recording",
+    stillRecording: "The current session is still recording",
     stop: "Stop",
     upToDate: "Everything is copied",
   },

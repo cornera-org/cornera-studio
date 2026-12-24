@@ -76,6 +76,7 @@ export const fr: Dictionary = {
     pairHint: "Activez d'abord le mode association sur l'appareil.",
     code: "Comparez avec l'appareil, et confirmez dessus",
     recording: "En cours",
+    stillRecording: "La session en cours s’enregistre encore",
     stop: "Arrêter",
     upToDate: "Tout est copié",
   },

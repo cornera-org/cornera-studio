@@ -37,7 +37,7 @@ pub struct DeviceInfo {
     pub protocol: String,
     /// It lets this computer in.
     pub known: bool,
-    /// It answers, or announces itself.
+    /// It announces itself. Some networks do not pass that on.
     pub near: bool,
 }
 
@@ -142,13 +142,15 @@ impl Devices {
             }
             saved.id.clone()
         };
-        let access = studio_link::pair(place, &id, "Cornera Studio", show_code)?;
+        let (name, access) = studio_link::pair(place, &id, "Cornera Studio", show_code)?;
+        let mut place = place.clone();
+        if !name.is_empty() {
+            place.name = name;
+        }
         let mut saved = lock(&self.saved);
-        let known = Known {
-            place: place.clone(),
-            access,
-        };
-        saved.devices.insert(place.name.clone(), known);
+        saved
+            .devices
+            .insert(place.name.clone(), Known { place, access });
         store::write_secret(&self.path, &*saved)
     }
 

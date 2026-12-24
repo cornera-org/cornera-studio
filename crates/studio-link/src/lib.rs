@@ -109,13 +109,14 @@ pub fn open(place: &Place, access: &Access) -> Result<Box<dyn Link>> {
 }
 
 /// Asks a device to let this computer in. Gets the code to compare with the one
-/// on the device, and waits until someone has.
+/// on the device, and waits until someone has. Gives the device's own name, too:
+/// a place that somebody typed only has its address.
 pub fn pair(
     place: &Place,
     id: &str,
     name: &str,
     show_code: &mut dyn FnMut(&str),
-) -> Result<Access> {
+) -> Result<(String, Access)> {
     match place.protocol.as_str() {
         cornera_lan::NAME => cornera_lan::pair(place, id, name, show_code),
         other => Err(Error::UnknownProtocol(other.to_owned())),

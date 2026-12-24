@@ -143,6 +143,15 @@ export function describe(reason: Reason): string {
   return errors[reason.kind];
 }
 
+/** The devices, and the addresses that somebody typed and that are still to pair. */
+export function withTyped(devices: DeviceInfo[], before: DeviceInfo[]): DeviceInfo[] {
+  const typed = before.filter(
+    ({ name, address, known }) =>
+      !known && name === address && !devices.some((it) => it.address === address),
+  );
+  return [...devices, ...typed];
+}
+
 let hideNotice = 0;
 
 export function notify(message: string, bad = false) {
@@ -175,7 +184,7 @@ export async function start() {
         set({ tracks: byId(event.tracks) });
         break;
       case "devices":
-        set({ devices: event.devices });
+        set(({ devices }) => ({ devices: withTyped(event.devices, devices) }));
         break;
       case "code":
         set({ code: event });

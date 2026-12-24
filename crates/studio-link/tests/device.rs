@@ -20,6 +20,7 @@ struct Request {
     body: Value,
 }
 
+/// The same shapes as those of a Mako with 0.1.0-rc.66.
 fn answer(request: &Request) -> (u16, Vec<u8>) {
     let json = |value: Value| (200, value.to_string().into_bytes());
     let public = request.path.starts_with("/lan/v1/pair");
@@ -32,17 +33,26 @@ fn answer(request: &Request) -> (u16, Vec<u8>) {
         "/lan/v1/pair/confirm" if request.body["request"] == "r" => {
             json(json!({ "token": "secret", "name": "Device" }))
         }
-        "/rpc" => json(json!({ "result": { "total": 1, "sessions": [{
-            "id": "a", "name": "Morning", "recording": false, "distance_m": 100.0,
-            "laps_ms": [30_000], "lap_starts_ms": [5_000], "lat": 1.0, "lon": 2.0,
-        }] } })),
-        "/sessions/v1/files" => json(json!({ "sessions": [{
-            "id": "a", "created": 1000, "files": [
-                { "path": "a/1/0.ocf", "size": DATA.len() },
-                { "path": "a/../../evil", "size": 1 },
-            ],
-        }] })),
-        "/sessions/v1/files/a/1/0.ocf" => match request.from {
+        "/rpc" => json(json!({ "jsonrpc": "2.0", "id": 1, "result": { "sessions": [
+            {
+                "id": 3, "name": "Morning", "created": 1000, "recording": false, "bytes": 10,
+                "moving_ms": 30_000, "distance_m": 100, "max_speed_kmh": 98,
+                "laps_ms": [30_000], "lap_starts_ms": [5_000], "lat": 1, "lon": 2.5,
+            },
+            {
+                "id": 2, "name": "Empty", "created": 900, "recording": false, "bytes": 133,
+                "moving_ms": 0, "distance_m": 0, "max_speed_kmh": 0,
+                "laps_ms": [], "lap_starts_ms": [], "lat": 0, "lon": 0,
+            },
+        ], "total": 2 } })),
+        "/sessions/v1/files" => json(json!({ "sessions": [
+            { "id": 3, "created": 1000, "files": [
+                { "path": "3/1/0.ocf", "size": DATA.len() },
+                { "path": "3/../../evil", "size": 1 },
+            ] },
+            { "id": 2, "created": 900, "files": [{ "path": "2/properties.json", "size": 133 }] },
+        ] })),
+        "/sessions/v1/files/3/1/0.ocf" => match request.from {
             Some(from) => (206, DATA[from..].to_vec()),
             None => (200, DATA.to_vec()),
         },
@@ -127,16 +137,19 @@ fn device() -> Place {
 fn pairs_and_copies() {
     let place = device();
     let mut code = String::new();
-    let access = pair(&place, "id", "Laptop", &mut |it| it.clone_into(&mut code)).unwrap();
+    let (name, access) = pair(&place, "id", "Laptop", &mut |it| it.clone_into(&mut code)).unwrap();
     assert_eq!((access.token.as_str(), code.len()), ("secret", 6));
+    assert_eq!(name, "Device");
 
     let link = open(&place, &access).unwrap();
     let recordings = link.recordings().unwrap();
+    assert_eq!(recordings.len(), 1, "the one without data is left out");
     let recording = &recordings[0];
     assert_eq!(
-        (recording.name.as_str(), recording.created),
-        ("Morning", 1000.0)
+        (recording.id.as_str(), recording.name.as_str()),
+        ("3", "Morning")
     );
+    assert_eq!(recording.created, 1000.0);
     assert_eq!(recording.laps, [(5.0, 35.0)]);
     assert_eq!(
         recording.files.len(),
@@ -168,7 +181,7 @@ fn tells_what_is_wrong() {
     let error = pair(&place, "id", "closed", &mut |_| ()).err().unwrap();
     assert!(matches!(error, Error::PairingOff));
 
-    let access = pair(&place, "id", "Laptop", &mut |_| ()).unwrap();
+    let (_, access) = pair(&place, "id", "Laptop", &mut |_| ()).unwrap();
     let forgotten = Access {
         token: "old".into(),
         ..access.clone()

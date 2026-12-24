@@ -66,7 +66,7 @@ export type DeviceInfo = { name: string, address: string, protocol: string,
  */
 known: boolean,
 /**
- * It answers, or announces itself.
+ * It announces itself. Some networks do not pass that on.
  */
 near: boolean, };
 

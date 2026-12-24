@@ -320,21 +320,25 @@ function DeviceCard({ device }: { device: DeviceInfo }) {
   const [busy, setBusy] = useState(false);
   const { name, known, near } = device;
 
-  const work = async (what: () => Promise<unknown>) => {
+  const work = async (what: () => Promise<unknown>, mayBeAway = false) => {
     setBusy(true);
     setProblem(null);
     try {
       await what();
     } catch (error) {
-      setProblem(describe(reasonOf(error)));
+      const reason = reasonOf(error);
+      const away = reason.kind === "device" && reason.detail === "unreachable";
+      if (!(away && mayBeAway)) setProblem(describe(reason));
     }
     setBusy(false);
     useStudio.setState({ code: null, progress: null });
   };
   const look = async () => setRecordings(await ask({ do: "list_recordings", name }));
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once it is there
+  // One that does not announce itself may still answer.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: when it comes or goes
   useEffect(() => {
-    if (known && near) void work(look);
+    if (!near) setRecordings(null);
+    if (known) void work(look, !near);
   }, [known, near]);
 
   const fresh = (recordings ?? []).filter((it) => !it.copied && !it.active);
@@ -344,12 +348,15 @@ function DeviceCard({ device }: { device: DeviceInfo }) {
       await look();
     });
   const size = fresh.reduce((sum, it) => sum + it.bytes, 0);
+  const riding = recordings?.some((it) => it.active && it.laps > 0);
   return (
     <div className="card">
       <div className="row">
         <div className="grow" style={{ minWidth: 0 }}>
           <h3>{name}</h3>
-          <span className="quiet">{near ? words.devices.here : words.devices.far}</span>
+          <span className="quiet">
+            {near || recordings ? words.devices.here : words.devices.far}
+          </span>
         </div>
         {known && (
           <button
@@ -408,7 +415,7 @@ function DeviceCard({ device }: { device: DeviceInfo }) {
       {problem && <p className="bad">{problem}</p>}
       {!known && !code && (
         <>
-          <p className="quiet">{words.devices.pairHint}</p>
+          {!problem && <p className="quiet">{words.devices.pairHint}</p>}
           <button
             type="button"
             className="button main"
@@ -423,7 +430,9 @@ function DeviceCard({ device }: { device: DeviceInfo }) {
         </>
       )}
       {known && recordings && !progress && fresh.length === 0 && (
-        <span className="quiet">{words.devices.upToDate}</span>
+        <span className="quiet">
+          {riding ? words.devices.stillRecording : words.devices.upToDate}
+        </span>
       )}
       {known && fresh.length > 0 && !progress && (
         <button

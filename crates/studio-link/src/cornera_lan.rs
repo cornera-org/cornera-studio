@@ -42,7 +42,7 @@ pub fn pair(
     id: &str,
     name: &str,
     show_code: &mut dyn FnMut(&str),
-) -> Result<Access> {
+) -> Result<(String, Access)> {
     #[derive(Deserialize)]
     struct Begun {
         request: String,
@@ -51,6 +51,8 @@ pub fn pair(
     #[derive(Deserialize)]
     struct Done {
         token: String,
+        #[serde(default)]
+        name: String,
     }
     let pin = Pin::new(None);
     let http = pin.client()?;
@@ -80,10 +82,11 @@ pub fn pair(
         StatusCode::FORBIDDEN | StatusCode::NOT_FOUND => return Err(Error::Declined),
         _ => return Err(Error::Protocol),
     };
-    Ok(Access {
+    let access = Access {
         fingerprint: fingerprint.to_owned(),
         token: done.token,
-    })
+    };
+    Ok((done.name, access))
 }
 
 /// Covers the certificate, so that nobody in between can have the same one.
@@ -123,7 +126,7 @@ impl Client {
         read::<Reply<T>>(answer)?.result.ok_or(Error::Protocol)
     }
 
-    fn sessions(&self) -> Result<HashMap<String, Session>> {
+    fn sessions(&self) -> Result<HashMap<u64, Session>> {
         #[derive(Deserialize)]
         struct Page {
             total: usize,
@@ -136,7 +139,7 @@ impl Client {
             let page: Page = self.call("device.sessions.list", &params)?;
             offset += page.sessions.len();
             let last = page.sessions.is_empty() || offset >= page.total;
-            found.extend(page.sessions.into_iter().map(|it| (it.id.clone(), it)));
+            found.extend(page.sessions.into_iter().map(|it| (it.id, it)));
             if last {
                 return Ok(found);
             }
@@ -147,7 +150,7 @@ impl Client {
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct Session {
-    id: String,
+    id: u64,
     name: String,
     recording: bool,
     distance_m: f64,
@@ -175,7 +178,7 @@ impl Link for Client {
         }
         #[derive(Deserialize)]
         struct Folder {
-            id: String,
+            id: u64,
             created: f64,
             files: Vec<Entry>,
         }
@@ -191,7 +194,11 @@ impl Link for Client {
             _ => return Err(Error::Protocol),
         };
         let mut sessions = self.sessions()?;
-        let recordings = folders.into_iter().map(|folder| {
+        // Every start of the device makes a session, also when nothing gets recorded.
+        let filled = folders
+            .into_iter()
+            .filter(|it| it.files.iter().any(|file| is_data(&file.path)));
+        let recordings = filled.map(|folder| {
             let about = sessions.remove(&folder.id).unwrap_or_default();
             let inside = format!("{}/", folder.id);
             let files = folder.files.into_iter().filter_map(|it| {
@@ -210,7 +217,7 @@ impl Link for Client {
                 distance: about.distance_m,
                 files: files.collect(),
                 name: about.name,
-                id: folder.id,
+                id: folder.id.to_string(),
             }
         });
         Ok(recordings.collect())
@@ -223,9 +230,7 @@ impl Link for Client {
         progress: &mut dyn FnMut(u64) -> ControlFlow<()>,
     ) -> Result<()> {
         // Recordings only grow. The few other files are small, and change.
-        let grows = Path::new(&file.path)
-            .extension()
-            .is_some_and(|it| it == "ocf");
+        let grows = is_data(&file.path);
         let have = match fs::metadata(to) {
             Ok(it) if grows && it.len() <= file.size => it.len(),
             _ => 0,
@@ -253,6 +258,10 @@ impl Link for Client {
         };
         copy(&mut answer, target, progress)
     }
+}
+
+fn is_data(path: &str) -> bool {
+    Path::new(path).extension().is_some_and(|it| it == "ocf")
 }
 
 /// A device must not write anywhere else on this computer.
