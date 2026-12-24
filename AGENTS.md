@@ -36,7 +36,7 @@ The pre-commit hooks run the same checks.
 - Compare laps by place along the track's line (`track.rs`), not by the distance
   that each lap drove.
 - Lap times must match those of the loggers: `tests/laps.rs` has the values of
-  core-app-logger for the same recording.
+  mako-logger for the same recording.
 
 ## Speed
 

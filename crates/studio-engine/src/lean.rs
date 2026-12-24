@@ -7,7 +7,7 @@
 //! sin(lean) = v*(what the sensor sees)/g.
 //!
 //! Cornera's loggers show the same while riding (`internal/lean` in
-//! core-app-logger).
+//! mako-logger).
 
 use crate::channel::Channel;
 use std::sync::Arc;

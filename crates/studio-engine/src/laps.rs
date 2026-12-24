@@ -1,5 +1,5 @@
 //! Laps from positions. The rules are those of the lap timer in Cornera's loggers
-//! (`internal/laptimer` in core-app-logger), so that both find the same laps.
+//! (`internal/laptimer` in mako-logger), so that both find the same laps.
 
 use crate::channel::MAX_GAP;
 use crate::geo::{Path, Point, distance};

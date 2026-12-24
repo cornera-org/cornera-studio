@@ -1,5 +1,5 @@
 //! The network API of Cornera's loggers (`http_lan.go` and `lan/` in
-//! core-app-master): HTTPS with a certificate of the device's own, and a token.
+//! mako-hub): HTTPS with a certificate of the device's own, and a token.
 
 use crate::pinned::{Pin, failure};
 use crate::{Access, Error, Link, Place, Recording, RemoteFile, Result, hex, random, unhex};
