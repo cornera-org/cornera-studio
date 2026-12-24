@@ -187,7 +187,7 @@ impl Unit {
     /// The factor and offset that turn a value in this unit into another one.
     pub fn conversion(self, to: Self) -> Option<(f64, f64)> {
         (self.dimension == to.dimension)
-            .then(|| (self.scale / to.scale, (self.offset - to.offset) / to.scale))
+            .then_some((self.scale / to.scale, (self.offset - to.offset) / to.scale))
     }
 }
 
