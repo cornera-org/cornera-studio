@@ -1,0 +1,89 @@
+import { type Language, languages } from "../i18n/index.ts";
+import { Field, Switch, TextInput } from "../parts/fields.tsx";
+import { ask } from "../service/client.ts";
+import { forgetPlaces } from "../service/images.ts";
+import type { Imagery } from "../service/types.ts";
+import { attempt, languageOf, saveSettings, useStudio, useText } from "../state/studio.ts";
+
+declare const __VERSION__: string;
+
+/** The key itself stays with the service. */
+function KeyField({ source }: { source: Imagery }) {
+  const words = useText();
+  const known = useStudio((state) => state.keys.includes(source.id));
+  const save = async (key: string) => {
+    const keys = await attempt(ask({ do: "save_key", source: source.id, key }));
+    if (!keys) return;
+    forgetPlaces();
+    useStudio.setState({ keys });
+  };
+  return (
+    <Field label={source.name} inline>
+      <TextInput
+        value=""
+        placeholder={known ? "••••••••" : words.settings.key}
+        aria-label={`${source.name}: ${words.settings.key}`}
+        onCommit={(key) => void save(key)}
+      />
+      {known && (
+        <button type="button" className="button" onClick={() => void save("")}>
+          {words.common.delete}
+        </button>
+      )}
+    </Field>
+  );
+}
+
+export function SettingsScreen() {
+  const words = useText();
+  const settings = useStudio((state) => state.settings);
+  const language = useStudio(languageOf);
+  const folder = useStudio((state) => state.folder);
+  const imagery = useStudio((state) => state.catalog.imagery);
+  const keyed = imagery.filter((it) => it.url.includes("{key}"));
+  return (
+    <div className="panel" style={{ height: "100%", padding: 24, background: "var(--ground)" }}>
+      <div style={{ display: "grid", gap: 10, width: "min(520px, 100%)" }}>
+        <h2>{words.settings.appearance}</h2>
+        <Field label={words.settings.theme} inline>
+          <Switch
+            label={words.settings.theme}
+            value={settings.theme}
+            options={[
+              ["system", words.settings.system],
+              ["dark", words.settings.dark],
+              ["light", words.settings.light],
+            ]}
+            onChange={(theme) => saveSettings({ theme })}
+          />
+        </Field>
+        <Field label={words.settings.language} inline>
+          <Switch
+            label={words.settings.language}
+            value={language}
+            options={Object.entries(languages) as [Language, string][]}
+            onChange={(it) => saveSettings({ language: it })}
+          />
+        </Field>
+        <Field label={words.settings.touch} inline>
+          <input
+            type="checkbox"
+            checked={settings.touch}
+            onChange={(event) => saveSettings({ touch: event.target.checked })}
+          />
+        </Field>
+        {keyed.length > 0 && <h2 style={{ marginTop: 14 }}>{words.settings.imagery}</h2>}
+        {keyed.map((it) => (
+          <KeyField key={it.id} source={it} />
+        ))}
+        <h2 style={{ marginTop: 14 }}>{words.settings.data}</h2>
+        <Field label={words.settings.folder}>
+          <input className="input figure" readOnly value={folder} />
+        </Field>
+        <p className="quiet">
+          {words.settings.version} <b className="figure">{__VERSION__}</b>
+        </p>
+      </div>
+    </div>
+  );
+}

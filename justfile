@@ -16,6 +16,11 @@ dev:
 build:
     cd app && ../ui/node_modules/.bin/tauri build
 
+# The interface in a browser instead, at http://127.0.0.1:1421.
+web data="target/web":
+    cd ui && npm run build
+    cargo run --release -p studio-service --example web -- {{data}}
+
 # Tests of the engine, the service, the devices and the interface.
 test:
     cargo test

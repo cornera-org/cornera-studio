@@ -1,6 +1,8 @@
 //! The types that the window sees, for TypeScript.
 
-use crate::{Error, Event, Request, SessionInfo, Start, Vehicle, devices, library, opened};
+use crate::{
+    Error, Event, Request, SessionInfo, Start, Vehicle, devices, imagery, library, opened,
+};
 use studio_engine::{Lap, catalog, corners, grid, maths, stats, track};
 use ts_rs::{Config, TS};
 
@@ -45,6 +47,11 @@ pub fn definitions() -> String {
         catalog::Field,
         catalog::Device,
         catalog::Converter,
+        catalog::Imagery,
+        imagery::Square,
     );
-    text
+    // The comments leave spaces at the ends of lines.
+    text.lines()
+        .map(|it| it.trim_end().to_owned() + "\n")
+        .collect()
 }

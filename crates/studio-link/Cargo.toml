@@ -1,6 +1,6 @@
 [package]
 name = "studio-link"
-description = "Finds devices on the network and copies their recordings"
+description = "Everything that goes over a network: devices and their recordings, and images for maps"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,7 +10,7 @@ publish.workspace = true
 [dependencies]
 getrandom = "0.4"
 mdns-sd = { version = "0.23", default-features = false }
-reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "rustls-no-provider"] }
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "rustls"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 serde.workspace = true
 serde_json.workspace = true

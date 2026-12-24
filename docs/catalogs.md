@@ -1,7 +1,7 @@
 # Catalogs
 
 A catalog tells what the fields of recordings mean, how channels are shown, and
-which devices and file formats there are. The built-in ones are in
+which devices, file formats and aerial images there are. The built-in ones are in
 [`crates/studio-engine/catalog`](../crates/studio-engine/catalog). Put your own
 JSON files into the `catalog` folder of the app's data. They go over the built-in
 ones, in the order of their names, so a new logger or format needs no new version
@@ -27,6 +27,17 @@ of the app.
       "extensions": ["xrk", "xrz"],
       "command": ["my-converter", "{input}", "{output}"],
       "output": "csv"
+    }
+  ],
+  "imagery": [
+    {
+      "id": "my-photos",
+      "name": "My photos",
+      "url": "https://example.org/{z}/{x}/{y}.jpg?key={key}",
+      "credit": "© Example",
+      "finest": 20,
+      "keep": true,
+      "area": [46.8, 3.1, 46.9, 3.2]
     }
   ]
 }
@@ -68,3 +79,16 @@ remembered from pairing, and the logger's list of recordings.
 
 Programs that turn a closed format into one that the app reads. The original is
 kept next to the result. `{input}` and `{output}` are the paths of the files.
+
+## imagery
+
+Servers with aerial images for maps, as squares of 256 pixels in web Mercator
+(the usual `z`, `x` and `y`). The last one in the list that has the place is
+used, so your own go before the built-in ones.
+
+- `credit`: shown with the images. Most licences ask for it.
+- `finest`: the last level that it has.
+- `keep`: only if its licence allows to keep the images. They are then also there
+  without a network. Without it, they are kept for as long as the server says.
+- `area`: south, west, north and east, in degrees. Without it, it is everywhere.
+- `{key}` in `url`: what the server gave to you. Settings asks for it.

@@ -6,9 +6,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 
-const BUILT_IN: [&str; 2] = [
+const BUILT_IN: [&str; 3] = [
     include_str!("../catalog/standard.json"),
     include_str!("../catalog/cornera.json"),
+    include_str!("../catalog/imagery.json"),
 ];
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -21,6 +22,7 @@ pub struct Catalog {
     pub fields: BTreeMap<String, Field>,
     pub devices: Vec<Device>,
     pub converters: Vec<Converter>,
+    pub imagery: Vec<Imagery>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -75,6 +77,34 @@ pub struct Converter {
     pub command: Vec<String>,
     /// Of the file it makes, such as "csv".
     pub output: String,
+}
+
+/// A server with aerial images, as the usual squares of 256 pixels in web
+/// Mercator.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct Imagery {
+    pub id: String,
+    pub name: String,
+    /// {z}, {x} and {y} are the level and the place of an image. {key} is what
+    /// the server gave to the user.
+    pub url: String,
+    /// Shown with the images.
+    pub credit: String,
+    /// The last level that it has.
+    pub finest: u8,
+    /// Its licence allows to keep the images, for places without a network.
+    #[serde(default)]
+    pub keep: bool,
+    /// South, west, north and east of it, in degrees. Nothing is everywhere.
+    #[serde(default)]
+    pub area: Option<[f64; 4]>,
+}
+
+impl Imagery {
+    pub fn wants_key(&self) -> bool {
+        self.url.contains("{key}")
+    }
 }
 
 /// Puts one JSON value over another one. Lists are joined.
@@ -150,6 +180,11 @@ mod tests {
             if let Some(channel) = field.channel.as_deref().filter(|it| *it != "time") {
                 assert!(catalog.channels.contains_key(channel), "{name}");
             }
+        }
+        for source in &catalog.imagery {
+            let all = ["{z}", "{x}", "{y}"];
+            assert!(all.iter().all(|it| source.url.contains(it)), "{source:?}");
+            assert!(!source.credit.is_empty(), "{source:?}");
         }
     }
 

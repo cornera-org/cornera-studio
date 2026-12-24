@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+members = ["app", "crates/*"]
+# The window needs the system's web view. The rest builds and tests without it.
+default-members = ["crates/*"]
 
 [workspace.package]
 version = "0.1.0"
@@ -16,12 +18,10 @@ studio-link = { path = "crates/studio-link" }
 studio-service = { path = "crates/studio-service" }
 
 crc32fast = "1.5"
-log = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
 thiserror = "2"
-tokio = { version = "1", features = ["fs", "io-util", "macros", "rt", "sync", "time"] }
 ts-rs = { version = "12", features = ["no-serde-warnings", "serde-json-impl"] }
 
 [workspace.lints.rust]

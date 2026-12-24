@@ -13,6 +13,7 @@ use studio_engine::grid::{Axis, Grid};
 use studio_engine::maths::{self, Constant, Context, Formula, Found, Mistake, Problem};
 use studio_engine::stats::{Stats, stats};
 use studio_engine::track::Line;
+use studio_engine::units::{Unit, choices};
 use studio_engine::{Catalog, Channel, Lap, Session, Track};
 
 /// The channel of a formula has this before its name.
@@ -59,6 +60,8 @@ pub struct ChannelInfo {
     /// What the recording calls it, if it is not a standard channel.
     pub name: Option<String>,
     pub unit: String,
+    /// Others that it can be shown in.
+    pub units: Vec<String>,
     /// Holds its value until the next one.
     pub step: bool,
     /// In samples per second.
@@ -79,6 +82,8 @@ pub struct SessionDetail {
     pub track: Option<Track>,
     /// Of the track, in metres.
     pub length: Option<f64>,
+    /// Latitude and longitude of where `lap.x` and `lap.y` are 0.
+    pub origin: Option<[f64; 2]>,
     /// Formulas that do not work with this session.
     pub mistakes: Vec<(String, Mistake)>,
 }
@@ -157,6 +162,7 @@ impl Opened {
             channels,
             track: self.track.clone(),
             length: self.line.as_ref().map(|it| it.length),
+            origin: self.path.as_ref().map(|it| it.frame.place([0.0, 0.0])),
             mistakes,
         }
     }
@@ -383,9 +389,7 @@ impl Opened {
             .channels
             .get("speed")
             .and_then(|it| it.unit.as_deref());
-        let factor = unit
-            .and_then(studio_engine::units::Unit::parse)
-            .map_or(3.6, |it| 1.0 / it.scale);
+        let factor = unit.and_then(Unit::parse).map_or(3.6, |it| 1.0 / it.scale);
         for corner in &mut report {
             corner.speed *= factor;
             corner.reference_speed *= factor;
@@ -425,6 +429,10 @@ fn describe(channel: &Channel) -> ChannelInfo {
         id: channel.id.clone(),
         name: channel.name.clone(),
         unit: channel.unit.clone(),
+        units: choices(&channel.unit)
+            .into_iter()
+            .map(str::to_owned)
+            .collect(),
         step: channel.step,
         rate: channel.rate(),
         min: good().reduce(f64::min),

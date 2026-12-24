@@ -9,6 +9,10 @@ Windows and macOS, with a mouse or a touch screen.
 - Nothing about a logger is built in. What its channels are called, which units
   they have and how to find it on the network is data: see
   [docs/catalogs.md](docs/catalogs.md).
+- Aerial images under the track. Those of France, Spain, Switzerland, the
+  Netherlands and the USA are free, and stay on the computer for tracks without a
+  network. Settings takes a key of Esri for the rest of the world, and a catalog
+  can add other servers.
 - Formulas know their units: see [docs/maths.md](docs/maths.md).
 
 ## Data
@@ -22,7 +26,8 @@ Everything is plain files in the app's data folder (Settings shows where):
 | `tracks/`, `vehicles/`, `workbooks/` | A JSON file for each. |
 | `maths.json`, `settings.json` | Formulas and settings. |
 | `catalog/` | Your additions to the built-in catalogs. |
-| `devices.json` | Loggers that let this computer in. It has their keys: keep it to yourself. |
+| `imagery/` | Aerial images that were on the screen. Can be deleted. |
+| `devices.json`, `keys.json` | Loggers that let this computer in, and keys of image servers. Keep them to yourself. |
 
 ## Build
 
@@ -42,9 +47,16 @@ just build   # installers for this system
 | | |
 |---|---|
 | `crates/studio-engine` | Reads files, cuts laps, lines them up along the track, statistics, formulas. No network, no screen. |
-| `crates/studio-link` | Finds loggers, pairs with them, copies recordings. |
+| `crates/studio-link` | Everything on a network: finds loggers, pairs with them, copies recordings, gets aerial images. |
 | `crates/studio-service` | The library, open sessions, documents. Takes requests, gives replies. |
 | `ui/` | The interface: React, with plots on canvas. |
 | `app/` | The window (Tauri) that connects the two. |
 
 A tag such as `v0.1.0` builds the installers and puts them into a draft release.
+
+## Sources
+
+The line of the example's circuit is from [OpenStreetMap](https://www.openstreetmap.org/copyright)
+(© OpenStreetMap contributors, ODbL), the names of circuits are from
+[Wikidata](https://www.wikidata.org) (CC0). The credits of aerial images are shown
+with them.

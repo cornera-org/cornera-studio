@@ -1,0 +1,55 @@
+{
+  "imagery": [
+    {
+      "id": "esri",
+      "name": "Esri World Imagery",
+      "url": "https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?token={key}",
+      "credit": "Powered by Esri | Esri, Vantor, Earthstar Geographics, and the GIS User Community",
+      "finest": 19
+    },
+    {
+      "id": "usgs",
+      "name": "USGS The National Map",
+      "url": "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}",
+      "credit": "USGS The National Map",
+      "finest": 16,
+      "keep": true,
+      "area": [17.5, -180, 72, -64]
+    },
+    {
+      "id": "pdok",
+      "name": "PDOK Luchtfoto",
+      "url": "https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/Actueel_orthoHR/EPSG:3857/{z}/{x}/{y}.jpeg",
+      "credit": "© Beeldmateriaal.nl, CC BY 4.0",
+      "finest": 19,
+      "keep": true,
+      "area": [50.7, 3.3, 53.6, 7.3]
+    },
+    {
+      "id": "pnoa",
+      "name": "PNOA",
+      "url": "https://www.ign.es/wmts/pnoa-ma?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=OI.OrthoimageCoverage&STYLE=default&FORMAT=image/jpeg&TILEMATRIXSET=GoogleMapsCompatible&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}",
+      "credit": "© OrtoPNOA CC BY 4.0 scne.es",
+      "finest": 19,
+      "keep": true,
+      "area": [27.5, -18.3, 43.9, 4.4]
+    },
+    {
+      "id": "swisstopo",
+      "name": "SWISSIMAGE",
+      "url": "https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg",
+      "credit": "© swisstopo",
+      "finest": 19,
+      "keep": true,
+      "area": [45.8, 5.9, 47.9, 10.6]
+    },
+    {
+      "id": "ign",
+      "name": "IGN BD ORTHO",
+      "url": "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&FORMAT=image/jpeg&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}",
+      "credit": "© IGN",
+      "finest": 19,
+      "keep": true
+    }
+  ]
+}

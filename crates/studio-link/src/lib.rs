@@ -1,10 +1,12 @@
 //! Finds devices on the network, gets their permission, and copies their
 //! recordings. Which devices to look for is up to the caller: this only knows
-//! how to talk to them, by the name of a protocol.
+//! how to talk to them, by the name of a protocol. Images for maps come through
+//! here, too.
 
 mod cornera_lan;
 mod finder;
 mod pinned;
+pub mod web;
 
 pub use finder::Finder;
 
@@ -75,6 +77,8 @@ pub enum Error {
     Protocol,
     #[error("no such protocol: {0}")]
     UnknownProtocol(String),
+    #[error("it is not there")]
+    NotThere,
     #[error("stopped")]
     Stopped,
     #[error("cannot write: {0}")]

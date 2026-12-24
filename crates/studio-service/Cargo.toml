@@ -26,3 +26,6 @@ workspace = true
 [[example]]
 name = "types"
 required-features = ["ts"]
+
+[dev-dependencies]
+tiny_http = "0.12"

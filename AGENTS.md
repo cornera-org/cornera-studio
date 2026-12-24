@@ -29,6 +29,10 @@ The pre-commit hooks run the same checks.
   replies are Rust types; `ui/src/service/types.ts` is generated, never edited.
 - Values in SI or in the recording's unit stay inside of Rust. The service sends
   what is shown, so the interface never converts units.
+- Images of maps only come from servers whose licence allows it, with their
+  credit on the screen. `keep` in the catalog is for licences that let people
+  store them. No tiles of Google: its terms forbid keeping them, and accounts in
+  the European Economic Area get no satellite tiles at all.
 - Compare laps by place along the track's line (`track.rs`), not by the distance
   that each lap drove.
 - Lap times must match those of the loggers: `tests/laps.rs` has the values of

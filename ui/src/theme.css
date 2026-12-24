@@ -1,0 +1,108 @@
+@import "@fontsource/barlow/latin-400.css";
+@import "@fontsource/barlow/latin-500.css";
+@import "@fontsource/barlow/latin-600.css";
+@import "@fontsource/barlow-condensed/latin-600.css";
+@import "@fontsource/jetbrains-mono/latin-500.css";
+
+:root {
+  color-scheme: dark;
+  --ground: #0b0b0c;
+  --surface: #131315;
+  --raised: #1a1a1d;
+  --line: #28282c;
+  --text: #ededef;
+  --soft: #c4c4ca;
+  --muted: #8e8e97;
+  --accent: #ff6a2b;
+  --on-accent: #0b0b0c;
+  --bad: #ff5a5f;
+  --good: #35d48a;
+  --plot: #0e0e10;
+  --grid: #1f1f23;
+  /* The reference, then the laps against it. */
+  --lap-0: #b88cff;
+  --lap-1: #4cc9f0;
+  --lap-2: #ffd166;
+  --lap-3: #7ee081;
+  --lap-4: #ff8fab;
+  --lap-5: #9bb1ff;
+  --body: "Barlow", system-ui, sans-serif;
+  --display: "Barlow Condensed", "Barlow", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+  /* Height of what people press. */
+  --press: 30px;
+  --radius: 7px;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --ground: #ecece9;
+  --surface: #ffffff;
+  --raised: #f1f1ee;
+  --line: #dcdcd7;
+  --text: #121214;
+  --soft: #3b3b40;
+  --muted: #66666d;
+  --accent: #cf4410;
+  --on-accent: #ffffff;
+  --bad: #c62828;
+  --good: #11803f;
+  --plot: #fafaf8;
+  --grid: #e6e6e1;
+  --lap-0: #7c3aed;
+  --lap-1: #0a7ea4;
+  --lap-2: #a16207;
+  --lap-3: #2e7d32;
+  --lap-4: #be185d;
+  --lap-5: #3f51b5;
+}
+
+:root[data-touch="true"] {
+  --press: 44px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--ground);
+  color: var(--text);
+  font: 400 14px / 1.4 var(--body);
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}

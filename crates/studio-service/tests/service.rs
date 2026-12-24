@@ -300,3 +300,79 @@ fn refuses_nonsense() {
     let workbook = json!({ "do": "save_workbook", "id": "../x", "workbook": {} });
     assert!(studio.ask(&workbook).is_err());
 }
+
+/// Images from a server of the test. Returns its address and how often it was
+/// asked.
+fn image_server() -> (String, Arc<AtomicUsize>) {
+    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let address = server.server_addr().to_string();
+    let asked = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&asked);
+    std::thread::spawn(move || {
+        for request in server.incoming_requests() {
+            count.fetch_add(1, Ordering::Relaxed);
+            // An empty image has few bytes.
+            let size = if request.url().starts_with("/empty") {
+                900
+            } else {
+                9000
+            };
+            let kind = tiny_http::Header::from_bytes("Content-Type", "image/jpeg").unwrap();
+            let status = if request.url().contains("wrong") {
+                404
+            } else {
+                200
+            };
+            let answer = tiny_http::Response::from_data(vec![7; size])
+                .with_status_code(status)
+                .with_header(kind);
+            let _ = request.respond(answer);
+        }
+    });
+    (address, asked)
+}
+
+#[test]
+fn gets_images_for_maps_once() {
+    let (address, asked) = image_server();
+    let studio = Studio::new();
+    let source = |id: &str, rest: &str| {
+        json!({
+            "id": id, "name": id, "credit": id, "finest": 19, "keep": id == "good",
+            "url": format!("http://{address}/{id}/{{z}}/{{x}}/{{y}}{rest}"),
+            "area": [10.0, 10.0, 20.0, 20.0],
+        })
+    };
+    // The last one is asked first.
+    let sources = [
+        source("good", ""),
+        source("keyed", "?key={key}"),
+        source("empty", ""),
+        source("wrong", ""),
+    ];
+    let catalog = json!({ "imagery": sources });
+    let file = studio.path.join("data/catalog/images.json");
+    std::fs::write(file, catalog.to_string()).unwrap();
+    let service = Service::open(studio.path.join("data"), |_| {}).unwrap();
+    let ask = |request: Value| service.call(&request.to_string());
+
+    let find = json!({ "do": "find_imagery", "lat": 15.0, "lon": 15.0 });
+    let found = |reply| match reply {
+        Ok(Reply::Json(text)) => serde_json::from_str::<Value>(&text).unwrap()["id"].clone(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(found(ask(find.clone())), "good");
+    let before = asked.load(Ordering::Relaxed);
+    let square = json!({ "z": 18, "x": 1, "y": 2 });
+    let image = json!({ "do": "image", "source": "good", "square": square });
+    for _ in 0..3 {
+        assert!(matches!(ask(image.clone()), Ok(Reply::Bytes(it)) if it.len() == 9000));
+    }
+    assert_eq!(asked.load(Ordering::Relaxed), before + 1);
+    let wrong = json!({ "do": "image", "source": "wrong", "square": square });
+    assert!(matches!(ask(wrong), Err(Error::NotFound)));
+
+    let key = json!({ "do": "save_key", "source": "keyed", "key": " secret " });
+    assert!(matches!(ask(key), Ok(Reply::Json(it)) if it == r#"["keyed"]"#));
+    assert_eq!(found(ask(find)), "keyed");
+}

@@ -3,6 +3,7 @@
 //! [`Event`]. Nothing here knows how they travel.
 
 mod devices;
+mod imagery;
 mod library;
 mod opened;
 mod store;
@@ -11,6 +12,7 @@ mod tracks;
 mod types;
 
 use devices::{DeviceInfo, Devices, Progress};
+use imagery::{Images, Square};
 use library::{About, Library};
 use opened::{Opened, Part, Setup, Shelf};
 use serde::{Deserialize, Serialize};
@@ -92,6 +94,7 @@ impl From<studio_link::Error> for Error {
             Link::Busy => "busy",
             Link::Stopped => "stopped",
             Link::Protocol | Link::UnknownProtocol(_) => "protocol",
+            Link::NotThere => return Self::NotFound,
             Link::Io(error) => return error.into(),
         })
     }
@@ -219,6 +222,21 @@ pub enum Request {
         style: Style,
     },
 
+    /// The best server that has aerial images of a place.
+    FindImagery {
+        lat: f64,
+        lon: f64,
+    },
+    Image {
+        source: String,
+        square: Square,
+    },
+    /// What a server gave to the user. Nothing forgets it.
+    SaveKey {
+        source: String,
+        key: String,
+    },
+
     WatchDevices {
         on: bool,
     },
@@ -256,6 +274,10 @@ pub struct Start {
     pub devices: Vec<DeviceInfo>,
     /// Endings of the files that can be imported.
     pub extensions: Vec<String>,
+    /// The servers of images that the user has a key for.
+    pub keys: Vec<String>,
+    /// Where all data is.
+    pub folder: String,
 }
 
 #[derive(Debug)]
@@ -299,6 +321,7 @@ pub struct Service {
     formulas: Mutex<Arc<Vec<Formula>>>,
     catalog: Mutex<Arc<Catalog>>,
     devices: Devices,
+    images: Images,
     shelf: Shelf,
 }
 
@@ -337,6 +360,7 @@ impl Service {
             formulas: Mutex::new(Arc::new(formulas)),
             catalog: Mutex::new(Arc::new(read_catalog(&path.join("catalog")))),
             devices: Devices::open(path.join("devices.json")),
+            images: Images::open(path.join("imagery"), path.join("keys.json")),
             shelf: Shelf::default(),
             path,
         });
@@ -357,7 +381,20 @@ impl Service {
             Request::Series { id, part, channels } => {
                 return Ok(Reply::Bytes(self.opened(&id)?.series(part, &channels)?));
             }
+            Request::Image { source, square } => {
+                let catalog = self.catalog();
+                let source = catalog.imagery.iter().find(|it| it.id == source);
+                let source = source.ok_or(Error::NotFound)?;
+                return Ok(Reply::Bytes(self.images.get(source, square)?));
+            }
             Request::Start => json!(self.start()),
+            Request::FindImagery { lat, lon } => {
+                json!(self.images.find(&self.catalog().imagery, lat, lon)?)
+            }
+            Request::SaveKey { source, key } => {
+                self.images.save_key(&source, key.trim())?;
+                json!(self.images.known())
+            }
             Request::SaveSession { .. }
             | Request::DeleteSessions { .. }
             | Request::Import { .. }
@@ -426,7 +463,9 @@ impl Service {
                 .collect(),
             settings: store::read(&self.path.join("settings.json")).unwrap_or_default(),
             devices: self.devices.list(),
+            keys: self.images.known(),
             catalog: Catalog::clone(&catalog),
+            folder: self.path.to_string_lossy().into_owned(),
         }
     }
 
