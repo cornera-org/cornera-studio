@@ -33,3 +33,15 @@ repos:
         files: \.(rs|toml|json)$
         exclude: ^ui/
         pass_filenames: false
+      - id: interface
+        name: biome, tsc and vitest
+        entry: npm --prefix ui run check
+        language: system
+        files: ^ui/
+        pass_filenames: false
+      - id: types
+        name: types of the interface are current
+        entry: sh -c 'cargo run -q -p studio-service --features ts --example types | diff - ui/src/service/types.ts'
+        language: system
+        files: ^crates/.*\.rs$|^ui/src/service/types\.ts$
+        pass_filenames: false
