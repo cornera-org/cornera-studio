@@ -1,23 +1,46 @@
-//! A simulated session on an invented circuit: something to look at without a
+//! A simulated session on a real circuit: something to look at without a
 //! logger, and to measure and test with.
 
 use crate::avro::{Column, Table};
-use crate::geo::{Frame, Point, distance};
+use crate::geo::{Frame, Point, between, distance};
 use crate::units::GRAVITY;
 use std::f64::consts::TAU;
 
-/// Corners of the circuit, in units of `SCALE` metres.
+/// Where the line of the circuit is measured from.
+const CENTRE: (f64, f64) = (46.861, 3.162);
+/// Magny-Cours in metres east and north of it, from the finish line on. From one
+/// way of OpenStreetMap (© OpenStreetMap contributors, ODbL).
 #[rustfmt::skip]
-const OUTLINE: [Point; 19] = [
-    [10., 50.], [30., 52.], [55., 50.], [78., 52.], [90., 44.], [88., 32.], [76., 28.],
-    [68., 20.], [76., 10.], [66., 5.], [52., 10.], [46., 22.], [36., 26.], [30., 16.],
-    [18., 8.], [8., 14.], [10., 28.], [20., 36.], [12., 42.],
+const LINE: [Point; 134] = [
+    [101., 319.], [278., 462.], [287., 472.], [296., 487.], [301., 503.], [303., 524.],
+    [304., 619.], [304., 628.], [301., 641.], [288., 667.], [283., 682.], [279., 700.],
+    [278., 722.], [278., 731.], [281., 747.], [286., 760.], [294., 774.], [299., 782.],
+    [309., 792.], [325., 804.], [343., 813.], [364., 820.], [383., 822.], [405., 820.],
+    [419., 816.], [434., 809.], [446., 799.], [456., 789.], [470., 770.], [478., 753.],
+    [511., 683.], [519., 659.], [529., 624.], [534., 596.], [537., 571.], [549., 360.],
+    [550., 316.], [548., 275.], [545., 254.], [540., 223.], [449., -115.], [446., -120.],
+    [440., -124.], [434., -125.], [426., -120.], [423., -115.], [409., -19.], [410., -4.],
+    [424., 99.], [430., 132.], [430., 140.], [424., 400.], [426., 409.], [430., 416.],
+    [447., 432.], [453., 438.], [461., 450.], [466., 461.], [469., 474.], [471., 486.],
+    [471., 516.], [469., 542.], [466., 563.], [460., 596.], [452., 626.], [445., 644.],
+    [437., 658.], [432., 665.], [420., 676.], [411., 681.], [399., 684.], [388., 683.],
+    [377., 679.], [368., 671.], [362., 661.], [359., 650.], [360., 643.], [362., 635.],
+    [382., 603.], [388., 591.], [394., 570.], [396., 547.], [396., 538.], [394., 521.],
+    [367., 431.], [362., 407.], [361., 397.], [361., 387.], [361., 306.], [365., 92.],
+    [364., 75.], [360., 65.], [357., 59.], [328., 30.], [320., 20.], [317., 12.], [314., -5.],
+    [314., -42.], [319., -80.], [322., -97.], [331., -130.], [350., -190.], [350., -196.],
+    [348., -201.], [343., -204.], [330., -207.], [321., -207.], [311., -205.], [301., -202.],
+    [289., -197.], [264., -180.], [244., -162.], [235., -152.], [115., -13.], [85., 17.],
+    [75., 25.], [49., 43.], [35., 51.], [15., 61.], [-137., 110.], [-142., 112.], [-146., 117.],
+    [-146., 124.], [-144., 131.], [-132., 154.], [-116., 175.], [-101., 192.], [-92., 201.],
+    [-87., 204.], [-81., 204.], [-76., 201.], [-67., 192.], [-62., 191.], [-58., 193.],
 ];
-const SCALE: f64 = 16.0;
 /// Metres from one step to the next.
 const STEP: f64 = 2.0;
-/// How far before the line the pits are.
-const PITS: f64 = 420.0;
+/// Over how many steps on each side corners are rounded.
+const ROUND: usize = 6;
+/// How far before the finish line it begins.
+const PITS: f64 = 60.0;
 const STANDING: f64 = 8.0;
 const TOP_SPEEDS: [f64; 6] = [112.0, 146.0, 180.0, 212.0, 246.0, 302.0];
 /// Used grip in g, and where in the lap it varies.
@@ -55,37 +78,27 @@ fn smooth(values: &[f64], reach: usize) -> Vec<f64> {
         .collect()
 }
 
-/// A smooth closed line through the outline, clockwise on the map.
+/// The line with a point for each step, as round as people drive it.
 fn circuit() -> Vec<Point> {
-    let count = OUTLINE.len();
-    let corner = |index: usize| OUTLINE[index % count];
-    let mut dense: Vec<Point> = Vec::new();
-    for index in 0..count {
-        let [a, b, c, d] = [index + count - 1, index, index + 1, index + 2].map(corner);
-        for part in 0..100 {
-            let t = f64::from(part) / 100.0;
-            dense.push([0, 1].map(|axis| {
-                let (a, b, c, d) = (a[axis], b[axis], c[axis], d[axis]);
-                let curve = 2.0 * b
-                    + (c - a) * t
-                    + (2.0 * a - 5.0 * b + 4.0 * c - d) * t * t
-                    + (3.0 * b - a - 3.0 * c + d) * t * t * t;
-                curve / 2.0 * SCALE
-            }));
-        }
-    }
-    let mut even = vec![dense[0]];
-    let mut left = STEP;
-    for index in 0..dense.len() {
-        let (mut from, to) = (dense[index], dense[(index + 1) % dense.len()]);
+    let mut even: Vec<Point> = Vec::new();
+    let mut left = 0.0;
+    for (index, &corner) in LINE.iter().enumerate() {
+        let (mut from, to) = (corner, LINE[(index + 1) % LINE.len()]);
         while distance(from, to) >= left {
-            from = crate::geo::between(from, to, left / distance(from, to));
+            if left > 0.0 {
+                from = between(from, to, left / distance(from, to));
+            }
             even.push(from);
             left = STEP;
         }
         left -= distance(from, to);
     }
-    even
+    let count = even.len();
+    let around = |index: usize| (0..=2 * ROUND).map(move |it| (index + count + it - ROUND) % count);
+    let mean = |index: usize, axis: usize| {
+        around(index).map(|it| even[it][axis]).sum::<f64>() / (2 * ROUND + 1) as f64
+    };
+    (0..count).map(|it| [mean(it, 0), mean(it, 1)]).collect()
 }
 
 /// Everything about the ride, at each step of the way.
@@ -153,7 +166,7 @@ fn ride() -> Ride {
         .collect();
     (along[0], along[count - 1]) = (0.0, 0.0);
 
-    let frame = Frame::new(46.861, 3.162);
+    let frame = Frame::new(CENTRE.0, CENTRE.1);
     let mut noise = Noise(27);
     let mut shake = |size: f64, reach: usize| {
         let raw: Vec<f64> = (0..count).map(|_| noise.next() * size).collect();

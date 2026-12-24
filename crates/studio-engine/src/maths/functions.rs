@@ -234,7 +234,7 @@ pub(super) fn call(
         }
         "smooth" => {
             let span = it.number(1, Dimension::TIME)?;
-            it.whole(own, |signal| windows(signal, span, mean))
+            it.whole(own, |signal| smooth(signal, span))
         }
         "median" => {
             let span = it.number(1, Dimension::TIME)?;
@@ -326,9 +326,64 @@ fn low_pass(signal: &Signal, frequency: f64) -> Vec<f64> {
     values
 }
 
+/// The mean of the line around each sample. Not of the samples: their number
+/// changes by one from here to there, and the result would shake.
+fn smooth(signal: &Signal, span: f64) -> Vec<f64> {
+    let (time, values) = (&signal.time, &signal.values);
+    let last = time.len() - 1;
+    let good = |row: usize| {
+        time[row + 1] - time[row] <= MAX_GAP && !(values[row] + values[row + 1]).is_nan()
+    };
+    // Area under the line and how long there is one, up to each sample.
+    let mut sums = vec![(0.0, 0.0); time.len()];
+    for row in 0..last {
+        let (area, length) = sums[row];
+        let elapsed = time[row + 1] - time[row];
+        sums[row + 1] = if good(row) {
+            let more = (values[row] + values[row + 1]) / 2.0 * elapsed;
+            (area + more, length + elapsed)
+        } else {
+            (area, length)
+        };
+    }
+    let up_to = |row: usize, now: f64| {
+        let (area, length) = sums[row];
+        if row == last || !good(row) {
+            return (area, length);
+        }
+        let part = (now - time[row]).max(0.0);
+        let slope = (values[row + 1] - values[row]) / (time[row + 1] - time[row]);
+        (
+            area + (values[row] + slope * part / 2.0) * part,
+            length + part,
+        )
+    };
+    let (mut from, mut to) = (0, 0);
+    (0..time.len())
+        .map(|row| {
+            let (begin, end) = (time[row] - span / 2.0, time[row] + span / 2.0);
+            while from < last && time[from + 1] <= begin {
+                from += 1;
+            }
+            while to < last && time[to + 1] <= end {
+                to += 1;
+            }
+            let (before, after) = (up_to(from, begin), up_to(to, end));
+            let length = after.1 - before.1;
+            if values[row].is_nan() || length <= 0.0 {
+                values[row]
+            } else {
+                (after.0 - before.0) / length
+            }
+        })
+        .collect()
+}
+
 /// Something about the samples around each one.
 fn windows(signal: &Signal, span: f64, mut change: impl FnMut(&[f64]) -> f64) -> Vec<f64> {
     let (time, values) = (&signal.time, &signal.values);
+    // Those at the ends are always in, however their times are rounded.
+    let span = span + 1e-6;
     let (mut from, mut to) = (0, 0);
     time.iter()
         .map(|now| {
@@ -445,5 +500,22 @@ mod tests {
             assert!((value - smooth).abs() < 0.02);
         }
         assert!(fast[100..900].iter().all(|it| it.abs() < 0.05));
+    }
+    #[test]
+    fn smoothing_does_not_shake() {
+        // Late in a session, where times have fewer digits left.
+        let time: Vec<f64> = (0..200).map(|it| 800.0 + f64::from(it) / 20.0).collect();
+        let mut values: Vec<f64> = (0..200).map(|it| f64::from(it) * 3.0).collect();
+        values[150] = f64::NAN;
+        let signal = Signal {
+            time: Arc::new(time),
+            values: Arc::new(values.clone()),
+            step: false,
+        };
+        let smoothed = smooth(&signal, 0.4);
+        for row in 4..140 {
+            assert!((smoothed[row] - values[row]).abs() < 1e-6, "{row}");
+        }
+        assert!(smoothed[150].is_nan() && smoothed[149] < values[149]);
     }
 }
