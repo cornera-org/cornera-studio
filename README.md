@@ -72,3 +72,8 @@ The line of the example's circuit is from [OpenStreetMap](https://www.openstreet
 (© OpenStreetMap contributors, ODbL), the names of circuits are from
 [Wikidata](https://www.wikidata.org) (CC0). The credits of aerial images are shown
 with them.
+
+## License
+
+GPL-3.0-or-later, see [LICENSE](LICENSE). The installers contain the notices of the
+libraries and fonts, which `tools/notices.mjs` collects.

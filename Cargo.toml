@@ -10,6 +10,7 @@ edition = "2024"
 rust-version = "1.95"
 authors = ["Cornera"]
 repository = "https://github.com/cornera-org/cornera-studio"
+license = "GPL-3.0-or-later"
 publish = false
 
 [workspace.dependencies]

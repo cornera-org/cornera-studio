@@ -53,7 +53,8 @@ for (const it of [...crates(), ...modules()]) {
 
 const line = "=".repeat(80);
 const parts = [
-  "Cornera Studio is made with the following software, fonts and data.",
+  "Cornera Studio is under the GPL, version 3 or later: see LICENSE.txt. Its code:\nhttps://github.com/cornera-org/cornera-studio",
+  "It is made with the following software, fonts and data.",
   "The line of the example's circuit: © OpenStreetMap contributors, ODbL,\nhttps://www.openstreetmap.org/copyright",
   `Without a notice of their own:\n\n${without.sort().join("\n")}`,
   ...[...texts].map(([text, names]) => `${names.sort().join(", ")}\n\n${text}`),
