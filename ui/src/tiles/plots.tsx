@@ -406,6 +406,7 @@ function Values({ settings }: TileProps<ValuesSettings>) {
   const laps = useLaps();
   const axis = useAxis();
   const { own } = usePair();
+  const words = useText();
   const all = useLooks(settings.channels);
   const looks = useMemo(() => all.filter((it) => it.there), [all]);
   const channels = useMemo(() => looks.map((it) => it.id), [looks]);
@@ -435,6 +436,13 @@ function Values({ settings }: TileProps<ValuesSettings>) {
     };
   }, [follow]);
 
+  if (looks.length === 0) {
+    return (
+      <div className="empty">
+        <span>{words.tile.noChannel}</span>
+      </div>
+    );
+  }
   return (
     <div ref={box} className="values" style={{ containerType: "size" }}>
       {looks.map((look) => (

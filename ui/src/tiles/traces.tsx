@@ -8,11 +8,20 @@ import { type Area, fillTo, trace } from "../plot/draw.ts";
 import { forget, nextFrame } from "../plot/frame.ts";
 import { attachGestures } from "../plot/gestures.ts";
 import type { Line } from "../plot/line.ts";
-import { niceRange, niceStep, ticks } from "../plot/scale.ts";
+import { niceRange, niceStep, niceTimeStep, placesOf, ticks } from "../plot/scale.ts";
 import { type Paint, Surface, type SurfaceHandle } from "../plot/surface.tsx";
 import { DELTA } from "../service/lines.ts";
 import { fit, isPinned, pan, pin, pointAt, view, zoom } from "../state/moves.ts";
-import { cursor, range, text, useStudio, useText } from "../state/studio.ts";
+import {
+  cursor,
+  fitText,
+  range,
+  type Studio,
+  shownLaps,
+  text,
+  useStudio,
+  useText,
+} from "../state/studio.ts";
 import type { Pane } from "../state/workbook.ts";
 import { chooseChannel } from "./channels.ts";
 import { type ChannelLook, useAxis, useLaps, useLines, useLooks } from "./hooks.ts";
@@ -20,7 +29,12 @@ import { kind, type TileProps } from "./kinds.ts";
 
 export interface TracesSettings {
   panes: Pane[];
+  /** Shows other channels of a session that has none of these. */
+  others?: boolean;
 }
+
+/** How many of them. */
+const OTHERS = 6;
 
 const LEFT = 58;
 const RIGHT = 10;
@@ -59,20 +73,36 @@ export function placeText(place: number, axis: "distance" | "time", step = 1): s
   return axis === "distance" ? metres(place, step) : lapTime(place, step < 1 ? 1 : 0);
 }
 
+/** Panes for what there is, if a session has none of the channels that should
+ * be here: one of a new product has something to show at once, too. */
+export function otherPanes(state: Studio, { panes, others }: TracesSettings): Pane[] {
+  const [lap] = shownLaps(state);
+  const channels = (lap && state.details[lap.session]?.channels) ?? [];
+  const wanted = new Set(panes.flatMap((it) => it.channels));
+  if (!others || channels.some((it) => wanted.has(it.id))) return [];
+  const moving = channels.filter((it) => (it.min ?? 0) < (it.max ?? 0));
+  return moving.slice(0, OTHERS).map((it) => ({ channels: [it.id], height: 1 }));
+}
+
 function Traces({ settings, configure }: TileProps<TracesSettings>) {
   const words = useText();
   const laps = useLaps();
   const axis = useAxis();
-  const allLooks = useLooks(settings.panes.flatMap((it) => it.channels));
+  const others = useStudio((state) => JSON.stringify(otherPanes(state, settings)));
+  const all = useMemo(
+    () => [...settings.panes, ...(JSON.parse(others) as Pane[])],
+    [settings.panes, others],
+  );
+  const allLooks = useLooks(all.flatMap((it) => it.channels));
 
   // Panes without any of their channels stay away, and keep their settings.
   const panes = useMemo(() => {
     const look = new Map(allLooks.map((it) => [it.id, it]));
-    return settings.panes.flatMap((pane, index) => {
+    return all.flatMap((pane, index) => {
       const looks = pane.channels.flatMap((id) => look.get(id) ?? []).filter((it) => it.there);
       return looks.length > 0 ? [{ pane, index, looks }] : [];
     });
-  }, [settings.panes, allLooks]);
+  }, [all, allLooks]);
   const channels = useMemo(() => panes.flatMap((it) => it.looks.map((look) => look.id)), [panes]);
   const lines = useLines(laps, axis, channels);
 
@@ -120,7 +150,8 @@ function Traces({ settings, configure }: TileProps<TracesSettings>) {
         height,
         drawn.map((it) => it.pane),
       );
-      const step = niceStep(to - from, Math.max(2, (width - LEFT - RIGHT) / 110));
+      const round = axis === "time" ? niceTimeStep : niceStep;
+      const step = round(to - from, Math.max(2, (width - LEFT - RIGHT) / 110));
       const marks = ticks(from, to, step);
       const at = (place: number) => LEFT + (place - from) * across;
       const inside = (place: number) => place >= from && place <= to;
@@ -167,7 +198,7 @@ function Traces({ settings, configure }: TileProps<TracesSettings>) {
 
         context.fillStyle = theme.muted;
         context.textAlign = "right";
-        const decimals = Math.max(0, -Math.floor(Math.log10(rows) + 1e-9));
+        const decimals = Math.max(placesOf(low), placesOf(high));
         context.textBaseline = "top";
         context.fillText(number(high, decimals), LEFT - 7, area.y + 2);
         context.textBaseline = "bottom";
@@ -270,14 +301,14 @@ function Traces({ settings, configure }: TileProps<TracesSettings>) {
   const change = useCallback(
     (index: number, how: (pane: Pane) => Pane | null) =>
       configure({
-        panes: settings.panes.flatMap((it, at) => (at === index ? (how(it) ?? []) : it)),
+        panes: all.flatMap((it, at) => (at === index ? (how(it) ?? []) : it)),
       }),
-    [configure, settings.panes],
+    [configure, all],
   );
 
   // Changes with every render, and the listeners below stay.
-  const latest = useRef({ drawn, change, settings, configure });
-  latest.current = { drawn, change, settings, configure };
+  const latest = useRef({ drawn, change, all, configure });
+  latest.current = { drawn, change, all, configure };
 
   useEffect(() => {
     const element = box.current;
@@ -322,7 +353,7 @@ function Traces({ settings, configure }: TileProps<TracesSettings>) {
           const channel = await chooseChannel(true);
           if (!channel) return;
           const added = { channels: [channel], height: 1 };
-          const panes = [...it.settings.panes];
+          const panes = [...it.all];
           panes.splice(hit ? hit.index + 1 : panes.length, 0, added);
           it.configure({ panes });
         };
@@ -351,7 +382,7 @@ function Traces({ settings, configure }: TileProps<TracesSettings>) {
             : []),
           { text: words.addPane, do: () => void addPane() },
           "line",
-          { text: text().view.fit, key: "F", do: fit },
+          { text: fitText(useStudio.getState()), key: "F", do: fit },
         ]);
       },
     });
@@ -497,13 +528,20 @@ function Options({ settings, configure }: TileProps<TracesSettings>) {
       <button type="button" className="button" onClick={() => void add()}>
         <Icon name="plus" size={14} /> {words.tile.addPane}
       </button>
+      <Field label={words.tile.others} inline>
+        <input
+          type="checkbox"
+          checked={settings.others ?? false}
+          onChange={(event) => configure({ others: event.target.checked })}
+        />
+      </Field>
     </>
   );
 }
 
 export const traces = kind<TracesSettings>({
   icon: "traces",
-  settings: { panes: [{ channels: ["speed"], height: 1 }] },
+  settings: { panes: [{ channels: ["speed"], height: 1 }], others: true },
   View: Traces,
   Options,
   legend: true,

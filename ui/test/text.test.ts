@@ -9,6 +9,7 @@ test("times and numbers", () => {
   expect(lapTime(97.6334)).toBe("1:37.633");
   expect(lapTime(59.9996)).toBe("1:00.000");
   expect(lapTime(933, 0)).toBe("15:33");
+  expect([lapTime(3600, 0), lapTime(14141.77, 0)]).toEqual(["1:00:00", "3:55:42"]);
   expect(lapTime(31.5, 2)).toBe("31.50");
   expect(lapTime(null)).toBe("–");
   expect([number(-0.004, 2), number(-1.5, 1), number(Number.NaN, 1)]).toEqual([

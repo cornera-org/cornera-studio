@@ -7,7 +7,7 @@
 
 .app {
   display: grid;
-  grid-template: 44px 1fr 24px / 68px 1fr;
+  grid-template: calc(var(--press) + 14px) 1fr 24px / 68px 1fr;
   height: 100%;
 }
 
@@ -163,7 +163,7 @@
 
 .tabs button {
   position: relative;
-  min-height: 44px;
+  min-height: calc(var(--press) + 14px);
   padding: 0 13px;
   border: 0;
   background: none;
@@ -479,6 +479,7 @@ kbd {
   border-radius: var(--radius);
   background: var(--raised);
   box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
+  white-space: pre-line;
   transform: translateX(-50%);
 }
 
@@ -583,7 +584,12 @@ kbd {
   background: color-mix(in srgb, var(--accent) 14%, var(--surface));
 }
 
-.group td:nth-child(1) {
+/* The columns of all groups line up. */
+.group table {
+  table-layout: fixed;
+}
+
+.group th:nth-child(1) {
   width: 34%;
 }
 
@@ -710,6 +716,17 @@ kbd {
   height: 12px;
   border: 1px solid var(--muted);
   border-radius: 3px;
+}
+
+.laplist button[aria-pressed="true"] .mark {
+  border-color: var(--lap-1);
+  background: var(--lap-1);
+}
+
+.laplist .name {
+  grid-column: span 2;
+  font-family: var(--body);
+  white-space: nowrap;
 }
 
 .laplist .off {

@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { columnOf, latOf, levelFor, lonOf, paintGround, rowOf } from "../src/plot/ground.ts";
 import { Line, parseLines } from "../src/plot/line.ts";
 import { fitRoute, nearest, project, spot } from "../src/plot/route.ts";
-import { niceRange, niceStep, ticks } from "../src/plot/scale.ts";
+import { niceRange, niceStep, niceTimeStep, placesOf, ticks } from "../src/plot/scale.ts";
 
 const line = (step: number, ...values: number[]) => new Line(step, new Float32Array(values));
 
@@ -100,4 +100,12 @@ test("images cover the area without gaps, and coarser ones stand in", () => {
     return sum + wide * (Math.min(300, t + h) - Math.max(0, t));
   }, 0);
   expect(covered).toBeCloseTo(400 * 300, 3);
+});
+
+test("steps of time are round on a clock", () => {
+  expect(niceTimeStep(14141, 6)).toBe(3600);
+  expect([niceTimeStep(100, 6), niceTimeStep(3, 6), niceTimeStep(90_000, 6)]).toEqual([
+    30, 0.5, 18_000,
+  ]);
+  expect([placesOf(2.5), placesOf(-0.30000000000000004), placesOf(200)]).toEqual([1, 1, 0]);
 });

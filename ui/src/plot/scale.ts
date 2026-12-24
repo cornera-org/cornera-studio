@@ -4,8 +4,21 @@ export function niceStep(span: number, count: number): number {
   const rough = span / count;
   const power = 10 ** Math.floor(Math.log10(rough));
   const part = rough / power;
-  const nice = part <= 1 ? 1 : part <= 2 ? 2 : part <= 2.5 ? 2.5 : part <= 5 ? 5 : 10;
+  const nice = part <= 1 ? 1 : part <= 2 ? 2 : part <= 5 ? 5 : 10;
   return nice * power;
+}
+
+/** Round steps in seconds, where 60 is rounder than 100. */
+export function niceTimeStep(span: number, count: number): number {
+  const rough = span / count;
+  if (rough <= 5) return niceStep(span, count);
+  const steps = [10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600];
+  return steps.find((it) => it >= rough) ?? 3600 * niceStep(span / 3600, count);
+}
+
+/** How many decimals it takes to write a round value. */
+export function placesOf(value: number): number {
+  return (String(Number(value.toPrecision(6))).split(".")[1] ?? "").length;
 }
 
 export function ticks(from: number, to: number, step: number): number[] {

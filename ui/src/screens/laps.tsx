@@ -79,7 +79,7 @@ function LapPanel() {
           onClick={() => show([whole])}
         >
           <i className="mark" />
-          <span style={{ gridColumn: "span 2" }}>{words.laps.whole}</span>
+          <span className="name">{words.laps.whole}</span>
           <span className="off">{lapTime(session.duration, 0)}</span>
         </button>
         {detail?.laps.map((lap) => {

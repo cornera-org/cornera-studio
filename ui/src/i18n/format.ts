@@ -13,15 +13,17 @@ export function signed(value: number | null | undefined, decimals: number): stri
   return value != null && value > 0 && Number(text) !== 0 ? `+${text}` : text;
 }
 
-/** 97.633 is 1:37.633. */
+/** 97.633 is 1:37.633, and 14141 is 3:55:41. */
 export function lapTime(seconds: number | null | undefined, decimals = 3): string {
   if (seconds == null || !Number.isFinite(seconds)) return "–";
   const factor = 10 ** decimals;
   const whole = Math.round(Math.abs(seconds) * factor);
   const minutes = Math.floor(whole / factor / 60);
   const rest = ((whole - minutes * 60 * factor) / factor).toFixed(decimals);
+  const hours = Math.floor(minutes / 60);
+  const before = hours > 0 ? `${hours}:${String(minutes % 60).padStart(2, "0")}` : minutes;
   const text =
-    minutes > 0 ? `${minutes}:${rest.padStart(decimals > 0 ? 3 + decimals : 2, "0")}` : rest;
+    minutes > 0 ? `${before}:${rest.padStart(decimals > 0 ? 3 + decimals : 2, "0")}` : rest;
   return seconds < 0 ? MINUS + text : text;
 }
 
@@ -31,7 +33,8 @@ export function metres(value: number, step = 1): string {
   return `${value.toFixed(step < 1 ? 1 : 0)} m`;
 }
 
-export function kilometres(value: number): string {
+export function kilometres(value: number | null): string {
+  if (value === null) return "–";
   return `${(value / 1000).toFixed(value < 100_000 ? 1 : 0)} km`;
 }
 

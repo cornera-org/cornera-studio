@@ -300,6 +300,12 @@ export function shownLaps(state: Studio): ShownLap[] {
   return found;
 }
 
+/** What all of what is on the screen is called. */
+export function fitText(state: Studio): string {
+  const words = text(state);
+  return state.laps.some((it) => it.lap === 0) ? words.laps.whole : words.view.fit;
+}
+
 /** A whole session has no distance. */
 export function shownAxis(state: Studio): Axis {
   const whole = state.laps.some((it) => it.lap === 0);
@@ -464,7 +470,9 @@ export async function importFiles(paths: string[]) {
   const done = await attempt(ask({ do: "import", paths }));
   if (!done) return;
   const words = text().library;
-  if (done.failed.length > 0) notify(`${words.unreadable}: ${done.failed.join(", ")}`, true);
+  const why = done.failed.map(([name, error]) => `${name}: ${describe(error)}`);
+  const more = why.length > 4 ? [`+ ${why.splice(3).length}`] : [];
+  if (why.length > 0) notify([...why, ...more].join("\n"), true);
   else if (done.added.length === 0) notify(words.known);
   const only = [...done.added, ...done.known];
   if (only.length === 1 && only[0]) void open(only[0]);

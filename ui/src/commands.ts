@@ -8,6 +8,7 @@ import { duration } from "./state/laps.ts";
 import { fit, nextCorner, nudge, pan, pin, view, zoom } from "./state/moves.ts";
 import {
   currentWorkbook,
+  fitText,
   open,
   type Screen,
   setAxis,
@@ -18,7 +19,7 @@ import {
   useStudio,
 } from "./state/studio.ts";
 import { chooseChannel } from "./tiles/channels.ts";
-import type { TracesSettings } from "./tiles/traces.tsx";
+import { otherPanes, type TracesSettings } from "./tiles/traces.tsx";
 
 export function go(screen: Screen) {
   useStudio.setState({ screen, editing: false });
@@ -37,7 +38,8 @@ export async function addChannel() {
   if (!target) return;
   const channel = await chooseChannel(true);
   if (!channel) return;
-  const { panes } = target.settings as unknown as TracesSettings;
+  const settings = target.settings as unknown as TracesSettings;
+  const panes = [...settings.panes, ...otherPanes(useStudio.getState(), settings)];
   configureTile(target.id, { panes: [...panes, { channels: [channel], height: 1 }] });
 }
 
@@ -67,7 +69,7 @@ export async function openPalette() {
   };
   if (state.session) {
     add({ id: "axis", text: `${words.view.distance} / ${words.view.time}`, key: "D" }, toggleAxis);
-    add({ id: "fit", text: words.view.fit, key: "F" }, fit);
+    add({ id: "fit", text: fitText(state), key: "F" }, fit);
     add({ id: "channel", text: words.tile.addChannel, key: "C" }, () => void addChannel());
     add({ id: "edit", text: words.view.edit, key: "E" }, () =>
       useStudio.setState({ editing: true, screen: "laps" }),

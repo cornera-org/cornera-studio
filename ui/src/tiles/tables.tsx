@@ -126,6 +126,13 @@ function LapTimes() {
   const detail = useStudio((state) => (session ? state.details[session] : undefined));
   const laps = useLaps();
   if (!session || !detail) return null;
+  if (detail.laps.length === 0) {
+    return (
+      <div className="empty">
+        <span>{words.tile.noLaps}</span>
+      </div>
+    );
+  }
   const best = bestLap(detail);
   const bestTime = detail.laps.find((it) => it.number === best);
   const ideal = theoreticalBest([detail]);

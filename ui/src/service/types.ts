@@ -36,9 +36,9 @@ created: number,
  */
 duration: number,
 /**
- * In metres.
+ * In metres, if the recording has places.
  */
-distance: number,
+distance: number | null,
 /**
  * In the unit of the speed channel.
  */
@@ -56,9 +56,9 @@ export type Imported = { added: Array<string>,
  */
 known: Array<string>,
 /**
- * Names of files that nobody can read.
+ * Names of the others, and why.
  */
-failed: Array<string>, };
+failed: Array<[string, Error]>, };
 
 export type DeviceInfo = { name: string, address: string, protocol: string,
 /**

@@ -50,7 +50,13 @@ export function defaultWorkbook(text: Dictionary): Workbook {
             split(
               "column",
               [tile("values", { channels: ["speed", "rpm", "gear", "lean"] }), 0.32],
-              [traces(pane("speed", 1.6), pane("lap.delta", 0.7, { fill: true })), 1.6],
+              [
+                tile("traces", {
+                  panes: [pane("speed", 1.6), pane("lap.delta", 0.7, { fill: true })],
+                  others: true,
+                }),
+                1.6,
+              ],
               [tile("laps"), 1],
             ),
             1.35,

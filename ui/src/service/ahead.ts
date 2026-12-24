@@ -10,7 +10,7 @@ import {
 } from "../state/studio.ts";
 import type { Sheet } from "../state/workbook.ts";
 import { kindOf } from "../tiles/registry.ts";
-import { prepare, settled } from "./lines.ts";
+import { DELTA, prepare, settled } from "./lines.ts";
 
 /**
  * Gets what people will probably look at next, while nothing else is going on:
@@ -23,9 +23,12 @@ const QUIET = 250;
 
 /** Asks for all lines of a worksheet for a lap. */
 function prepareSheet(sheet: Sheet | undefined, lap: LapRef, axis: Axis) {
+  // Nothing to compare without a distance.
+  const measured = lap.lap > 0 && useStudio.getState().details[lap.session]?.length != null;
   for (const tile of tiles(sheet?.layout ?? null)) {
     const needs = kindOf(tile.type)?.needs?.(tile.settings);
-    if (needs) prepare(lap, needs.time ? "time" : axis, needs.channels);
+    const channels = needs?.channels.filter((it) => measured || it !== DELTA) ?? [];
+    prepare(lap, needs?.time ? "time" : axis, channels);
   }
 }
 

@@ -29,6 +29,7 @@ import {
   currentWorkbook,
   cursor,
   deleteWorkbook,
+  fitText,
   range,
   type Screen,
   saveSettings,
@@ -207,7 +208,7 @@ function Status() {
       const [at, seen] = [cursor.get(), range.get()];
       if (place.current) place.current.textContent = at === null ? "–" : say(at);
       if (part.current) {
-        const whole = text(state).view.fit;
+        const whole = fitText(state);
         part.current.textContent = seen ? `${say(seen[0])} – ${say(seen[1])}` : whole;
       }
     };

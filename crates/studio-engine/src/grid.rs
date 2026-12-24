@@ -88,8 +88,12 @@ impl Grid {
         ((next - 1) as f64 + part.clamp(0.0, 1.0)) * self.step
     }
 
+    /// A grid can be coarser than the samples, above all for a session of many
+    /// hours, but every peak has to show.
     pub fn sample(&self, channel: &Channel) -> Vec<f32> {
-        narrow(channel.sample(&self.time))
+        let mut values = channel.sample(&self.time);
+        keep_peaks(channel, &self.time, &mut values);
+        narrow(values)
     }
 
     /// The time since the lap began.
@@ -107,8 +111,89 @@ impl Grid {
     }
 }
 
+/// Two points in a row take the lowest and the highest sample from the first one
+/// to the next pair, in their order. Slopes stay as they are.
+fn keep_peaks(channel: &Channel, at: &[f64], found: &mut [f64]) {
+    let (time, values) = (&channel.time, &channel.values);
+    let Some(start) = at.first() else { return };
+    let mut row = time.partition_point(|it| it < start);
+    for index in (0..at.len().saturating_sub(1)).step_by(2) {
+        let end = at.get(index + 2).unwrap_or(&at[index + 1]);
+        let (mut low, mut high) = (None::<usize>, None::<usize>);
+        while time.get(row).is_some_and(|it| it < end) {
+            let here = values[row];
+            let around = [row.saturating_sub(1), (row + 1).min(time.len() - 1)];
+            if around.iter().all(|it| here <= values[*it]) && low.is_none_or(|it| here < values[it])
+            {
+                low = Some(row);
+            }
+            if around.iter().all(|it| here >= values[*it])
+                && high.is_none_or(|it| here > values[it])
+            {
+                high = Some(row);
+            }
+            row += 1;
+        }
+        let (a, b) = (found[index], found[index + 1]);
+        let low = low.filter(|it| values[*it] <= a.min(b));
+        let high = high.filter(|it| values[*it] >= a.max(b));
+        match (low, high) {
+            (Some(low), Some(high)) => {
+                found[index] = values[low.min(high)];
+                found[index + 1] = values[low.max(high)];
+            }
+            (Some(peak), None) | (None, Some(peak)) => {
+                let second = time[peak] - at[index] > at[index + 1] - time[peak];
+                found[index + usize::from(second)] = values[peak];
+            }
+            (None, None) => {}
+        }
+    }
+}
+
 /// What the screen gets. It has far fewer pixels than this has digits.
 #[allow(clippy::cast_possible_truncation)]
 fn narrow(values: impl IntoIterator<Item = f64>) -> Vec<f32> {
     values.into_iter().map(|it| it as f32).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+
+    fn channel(rate: f64, values: Vec<f64>) -> Channel {
+        Channel {
+            id: "x".into(),
+            name: None,
+            unit: String::new(),
+            step: false,
+            time: Arc::new((0..values.len()).map(|it| it as f64 / rate).collect()),
+            values: Arc::new(values),
+        }
+    }
+
+    fn grid(points: usize, step: f64) -> Grid {
+        let time = (0..points).map(|it| it as f64 * step).collect();
+        Grid { step, time }
+    }
+
+    #[test]
+    fn a_coarse_grid_keeps_peaks() {
+        let mut values = vec![0.0; 10_000];
+        (values[3333], values[3341], values[7001]) = (5.0, -7.0, 9.0);
+        let found = grid(200, 0.5).sample(&channel(100.0, values));
+        let peaks: Vec<f32> = found.iter().copied().filter(|it| *it != 0.0).collect();
+        assert_eq!(peaks, [5.0, -7.0, 9.0]);
+    }
+
+    #[test]
+    fn slopes_stay_as_they_are() {
+        let rising = channel(100.0, (0..1000).map(f64::from).collect());
+        let grid = grid(90, 0.105);
+        let found = grid.sample(&rising);
+        for (time, value) in grid.time.iter().zip(found) {
+            assert!((time * 100.0 - f64::from(value)).abs() < 1e-3);
+        }
+    }
 }

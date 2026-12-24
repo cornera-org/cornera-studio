@@ -122,8 +122,8 @@ pub struct SessionInfo {
     pub created: f64,
     /// In seconds.
     pub duration: f64,
-    /// In metres.
-    pub distance: f64,
+    /// In metres, if the recording has places.
+    pub distance: Option<f64>,
     /// In the unit of the speed channel.
     pub top_speed: Option<f64>,
     /// In seconds.

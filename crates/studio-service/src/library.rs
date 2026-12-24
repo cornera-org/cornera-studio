@@ -50,7 +50,7 @@ pub struct Summary {
     /// In seconds.
     pub duration: f64,
     /// In metres.
-    pub distance: f64,
+    pub distance: Option<f64>,
     /// In km/h.
     pub top_speed: Option<f64>,
     pub track: Option<String>,
@@ -68,8 +68,8 @@ pub struct Imported {
     pub added: Vec<String>,
     /// Already in the library.
     pub known: Vec<String>,
-    /// Names of files that nobody can read.
-    pub failed: Vec<String>,
+    /// Names of the others, and why.
+    pub failed: Vec<(String, Error)>,
 }
 
 impl Library {
@@ -149,7 +149,7 @@ impl Library {
         let summary = Summary {
             version: SUMMARY,
             duration: session.end(),
-            distance: path.map_or(0.0, |it| it.length()),
+            distance: path.map(|it| it.length()),
             top_speed,
             track,
             laps,
@@ -181,12 +181,10 @@ impl Library {
     pub fn import(&self, paths: &[PathBuf], catalog: &Catalog, tracks: &Tracks) -> Imported {
         let mut imported = Imported::default();
         for path in paths {
-            if self
-                .import_one(path, catalog, tracks, &mut imported)
-                .is_err()
-            {
+            if let Err(error) = self.import_one(path, catalog, tracks, &mut imported) {
                 let name = path.file_name().unwrap_or(path.as_os_str());
-                imported.failed.push(name.to_string_lossy().into_owned());
+                let name = name.to_string_lossy().into_owned();
+                imported.failed.push((name, error));
             }
         }
         imported

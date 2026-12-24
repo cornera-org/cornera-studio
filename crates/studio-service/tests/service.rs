@@ -232,10 +232,9 @@ fn archives_go_around() {
 
     let other = Studio::new();
     let imported = other.json(&json!({ "do": "import", "paths": [archive, "/nothing.csv"] }));
-    assert_eq!(
-        (&imported["added"], &imported["failed"]),
-        (&json!([id]), &json!(["nothing.csv"]))
-    );
+    assert_eq!(imported["added"], json!([id]));
+    assert_eq!(imported["failed"][0][0], "nothing.csv");
+    assert_eq!(imported["failed"][0][1]["kind"], "file");
     let session = &other.json(&json!({ "do": "start" }))["sessions"][0];
     assert_eq!(
         (&session["name"], &session["notes"]),

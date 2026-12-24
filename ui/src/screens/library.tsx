@@ -273,7 +273,8 @@ function Filters({
       <div>
         <h2>{words.screens.library}</h2>
         <p className="quiet">
-          {sessions.length} · {kilometres(sessions.reduce((sum, it) => sum + it.distance, 0))}
+          {sessions.length} ·{" "}
+          {kilometres(sessions.reduce((sum, it) => sum + (it.distance ?? 0), 0))}
         </p>
       </div>
       <input
