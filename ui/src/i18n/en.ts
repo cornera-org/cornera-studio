@@ -282,7 +282,7 @@ export const en = {
     device: {
       unreachable: "The device cannot be reached",
       other_device: "Another device answers at this address",
-      port_taken: "Another program uses the port for this",
+      port_taken: "Another program already uses the port",
       not_allowed: "The device forgot this computer. Pair again.",
       pairing_off: "Turn on pairing mode on the device",
       declined: "Not confirmed on the device",

@@ -283,7 +283,7 @@ export const de: Dictionary = {
     device: {
       unreachable: "Das Gerät ist nicht erreichbar",
       other_device: "An dieser Adresse antwortet ein anderes Gerät",
-      port_taken: "Ein anderes Programm belegt den Port dafür",
+      port_taken: "Ein anderes Programm belegt schon den Port",
       not_allowed: "Das Gerät kennt diesen Computer nicht mehr. Neu koppeln.",
       pairing_off: "Am Gerät den Kopplungsmodus einschalten",
       declined: "Am Gerät nicht bestätigt",

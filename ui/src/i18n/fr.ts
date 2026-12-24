@@ -283,7 +283,7 @@ export const fr: Dictionary = {
     device: {
       unreachable: "L'appareil est injoignable",
       other_device: "Un autre appareil répond à cette adresse",
-      port_taken: "Un autre programme utilise le port prévu",
+      port_taken: "Un autre programme utilise déjà le port",
       not_allowed: "L'appareil a oublié cet ordinateur. Associez-le à nouveau.",
       pairing_off: "Activez le mode association sur l'appareil",
       declined: "Pas confirmé sur l'appareil",
