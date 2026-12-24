@@ -27,6 +27,10 @@ test:
     cargo test
     cd ui && npm test
 
+# With a virtual Mako: a built checkout of cornera-org/mako-sim.
+test-device simulator:
+    tools/simulator.sh {{simulator}}
+
 lint:
     cargo fmt --all --check
     cargo clippy --all-targets --all-features -- -D warnings

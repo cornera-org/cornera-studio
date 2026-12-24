@@ -12,6 +12,9 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
 
+permissions:
+  contents: read
+
 jobs:
   # Windows and macOS only build releases, which takes longer. Start that
   # workflow by hand to try them.
@@ -50,3 +53,41 @@ jobs:
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - name: Test
         run: cargo test --workspace
+
+  # Pairing, copying and receiving with the software of a released Mako.
+  device:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    env:
+      SIMULATOR: 93409a540b16b6f90492d432d842a3481cde35b4
+      RELEASE: 0.1.0-rc.68
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: cornera-org/mako-sim
+          ref: ${{ env.SIMULATOR }}
+          path: mako-sim
+      - name: Programs that it needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            qemu-system-arm bluez-test-tools squashfs-tools f2fs-tools exfatprogs \
+            gcc-arm-linux-gnueabihf libc6-dev-armhf-cross \
+            bc bison flex cpio libelf-dev libssl-dev zstd
+      - uses: actions/cache@v4
+        id: simulator
+        with:
+          key: simulator-${{ env.SIMULATOR }}
+          path: |
+            mako-sim/build/kernel/arch/arm/boot/zImage
+            mako-sim/build/bootstage.zst
+      - name: Kernel of the virtual device
+        if: steps.simulator.outputs.cache-hit != 'true'
+        run: mako-sim/kernel/build.sh && mako-sim/bootstage/build.sh
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Test
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/simulator.sh mako-sim "$RELEASE"
