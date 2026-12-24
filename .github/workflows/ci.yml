@@ -75,16 +75,22 @@ jobs:
             qemu-system-arm bluez-test-tools squashfs-tools f2fs-tools exfatprogs \
             gcc-arm-linux-gnueabihf libc6-dev-armhf-cross \
             bc bison flex cpio libelf-dev libssl-dev zstd
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         id: simulator
         with:
           key: simulator-${{ env.SIMULATOR }}
-          path: |
+          path: &built |
             mako-sim/build/kernel/arch/arm/boot/zImage
             mako-sim/build/bootstage.zst
       - name: Kernel of the virtual device
         if: steps.simulator.outputs.cache-hit != 'true'
         run: mako-sim/kernel/build.sh && mako-sim/bootstage/build.sh
+      # At once, as it takes long, and the test may fail.
+      - uses: actions/cache/save@v4
+        if: steps.simulator.outputs.cache-hit != 'true'
+        with:
+          key: simulator-${{ env.SIMULATOR }}
+          path: *built
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Test
