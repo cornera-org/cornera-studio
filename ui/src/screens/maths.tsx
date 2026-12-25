@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { hasOverlay, typing } from "../commands.ts";
 import { decimalsFor, number } from "../i18n/format.ts";
 import { problemText } from "../i18n/index.ts";
 import { newId } from "../layout/tree.ts";
 import { askSure, askText } from "../parts/ask.tsx";
 import { NumberInput, TextInput } from "../parts/fields.tsx";
 import { Icon } from "../parts/icons.tsx";
+import { MAC } from "../parts/shortcuts.tsx";
 import { colours, FONT, lapColour } from "../plot/colours.ts";
 import { trace } from "../plot/draw.ts";
 import { niceRange } from "../plot/scale.ts";
@@ -154,54 +156,64 @@ function Editor({ formula }: { formula: Formula }) {
   };
   return (
     <section className="panel">
-      <div className="row wide">
-        <input
-          className="input figure"
-          style={{ width: 260 }}
-          aria-label={words.common.name}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-        />
-        <span className="grow" />
-        <button
-          type="button"
-          className="button bad"
-          onClick={async () => {
-            const { formulas } = useStudio.getState();
-            const { maths, common } = text();
-            if (await askSure(maths.delete, formula.name, common.delete)) {
-              await saveFormulas(formulas.filter((it) => it.name !== formula.name));
+      <div className="surface-card wide">
+        <div className="row">
+          <input
+            className="input figure"
+            style={{ width: 260 }}
+            aria-label={words.common.name}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            onKeyDown={(event) => {
+              if ((event.ctrlKey || event.metaKey) && event.key === "s") {
+                event.preventDefault();
+                void save();
+              }
+            }}
+          />
+          <span className="grow" />
+          <button
+            type="button"
+            className="button bad"
+            onClick={async () => {
+              const { formulas } = useStudio.getState();
+              const { maths, common } = text();
+              if (await askSure(maths.delete, formula.name, common.delete)) {
+                await saveFormulas(formulas.filter((it) => it.name !== formula.name));
+              }
+            }}
+          >
+            {words.common.delete}
+          </button>
+          <button
+            type="button"
+            className="button main"
+            disabled={!changed}
+            title={`${words.common.save} (${MAC ? "⌘ S" : "Ctrl S"})`}
+            onClick={() => void save()}
+          >
+            {words.common.save}
+            {changed && <kbd className="on-accent-kbd">{MAC ? "⌘ S" : "Ctrl S"}</kbd>}
+          </button>
+        </div>
+        <textarea
+          ref={field}
+          className="input formula"
+          spellCheck={false}
+          aria-label={words.maths.add}
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            event.stopPropagation();
+            if ((event.ctrlKey || event.metaKey) && event.key === "s") {
+              event.preventDefault();
+              void save();
             }
           }}
-        >
-          {words.common.delete}
-        </button>
-        <button
-          type="button"
-          className="button main"
-          disabled={!changed}
-          onClick={() => void save()}
-        >
-          {words.common.save}
-        </button>
-      </div>
-      <textarea
-        ref={field}
-        className="input formula wide"
-        spellCheck={false}
-        aria-label={words.maths.add}
-        value={draft}
-        onChange={(event) => setDraft(event.target.value)}
-        onKeyDown={(event) => {
-          event.stopPropagation();
-          if ((event.ctrlKey || event.metaKey) && event.key === "s") {
-            event.preventDefault();
-            void save();
-          }
-        }}
-      />
-      <div className="row" style={{ minHeight: "var(--press)" }}>
-        {message()}
+        />
+        <div className="row" style={{ minHeight: "var(--press)" }}>
+          {message()}
+        </div>
       </div>
       <div className="plotbox wide">
         {verdict && "good" in verdict && <Preview formula={draft} unit={verdict.good.unit} />}
@@ -226,86 +238,91 @@ function Constants({ vehicle }: { vehicle: Vehicle }) {
     change(constants.map((it, at) => (at === index ? { ...it, ...part } : it)));
   return (
     <section className="panel">
-      <div className="row wide">
-        <TextInput
-          value={vehicle.name}
-          aria-label={words.common.name}
-          onCommit={(name) => void saveVehicle({ ...vehicle, name })}
-        />
-        <button
-          type="button"
-          className="button bad"
-          onClick={async () => {
-            const { common } = text();
-            if (await askSure(vehicle.name, common.delete, common.delete)) {
-              await deleteVehicle(vehicle.id);
-            }
-          }}
-        >
-          {words.common.delete}
-        </button>
-      </div>
-      <p className="quiet">{words.maths.constantsHint}</p>
-      <table className="wide">
-        <thead>
-          <tr>
-            <th>{words.common.name}</th>
-            <th className="left">{words.common.value}</th>
-            <th className="left">{words.common.unit}</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {constants.map((it, index) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: names change while people type
-            <tr key={index}>
-              <td>
-                <TextInput
-                  className="input figure"
-                  value={it.name}
-                  aria-label={words.common.name}
-                  onCommit={(name) => edit(index, { name: formulaName(name) || it.name })}
-                />
-              </td>
-              <td>
-                <NumberInput
-                  value={it.value}
-                  aria-label={words.common.value}
-                  onCommit={(value) => value !== undefined && edit(index, { value })}
-                />
-              </td>
-              <td>
-                <TextInput
-                  value={it.unit}
-                  aria-label={words.common.unit}
-                  onCommit={(unit) => edit(index, { unit })}
-                />
-              </td>
-              <td>
-                <button
-                  type="button"
-                  className="button plain"
-                  aria-label={words.common.delete}
-                  onClick={() => change(constants.filter((one) => one !== it))}
-                >
-                  <Icon name="close" size={14} />
-                </button>
-              </td>
+      <div className="surface-card wide">
+        <div className="row">
+          <TextInput
+            value={vehicle.name}
+            aria-label={words.common.name}
+            onCommit={(name) => void saveVehicle({ ...vehicle, name })}
+          />
+          <button
+            type="button"
+            className="button bad"
+            onClick={async () => {
+              const { common } = text();
+              if (await askSure(vehicle.name, common.delete, common.delete)) {
+                await deleteVehicle(vehicle.id);
+              }
+            }}
+          >
+            {words.common.delete}
+          </button>
+        </div>
+        <p className="quiet">{words.maths.constantsHint}</p>
+        <table>
+          <thead>
+            <tr>
+              <th>{words.common.name}</th>
+              <th className="left">{words.common.value}</th>
+              <th className="left">{words.common.unit}</th>
+              <th />
             </tr>
-          ))}
-        </tbody>
-      </table>
-      <div>
-        <button
-          type="button"
-          className="button"
-          onClick={() => {
-            const name = constants.length === 0 ? "mass" : `constant_${constants.length + 1}`;
-            change([...constants, { name, value: 200, unit: constants.length === 0 ? "kg" : "" }]);
-          }}
-        >
-          <Icon name="plus" size={14} /> {words.common.add}
-        </button>
+          </thead>
+          <tbody>
+            {constants.map((it, index) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: names change while people type
+              <tr key={index}>
+                <td>
+                  <TextInput
+                    className="input figure"
+                    value={it.name}
+                    aria-label={words.common.name}
+                    onCommit={(name) => edit(index, { name: formulaName(name) || it.name })}
+                  />
+                </td>
+                <td>
+                  <NumberInput
+                    value={it.value}
+                    aria-label={words.common.value}
+                    onCommit={(value) => value !== undefined && edit(index, { value })}
+                  />
+                </td>
+                <td>
+                  <TextInput
+                    value={it.unit}
+                    aria-label={words.common.unit}
+                    onCommit={(unit) => edit(index, { unit })}
+                  />
+                </td>
+                <td>
+                  <button
+                    type="button"
+                    className="button plain"
+                    aria-label={words.common.delete}
+                    onClick={() => change(constants.filter((one) => one !== it))}
+                  >
+                    <Icon name="close" size={14} />
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div>
+          <button
+            type="button"
+            className="button"
+            onClick={() => {
+              const name = constants.length === 0 ? "mass" : `constant_${constants.length + 1}`;
+              change([
+                ...constants,
+                { name, value: 200, unit: constants.length === 0 ? "kg" : "" },
+              ]);
+            }}
+          >
+            <Icon name="plus" size={14} /> {words.common.add}
+          </button>
+        </div>
       </div>
     </section>
   );
@@ -324,20 +341,34 @@ export function MathsScreen() {
   const missing = useMemo(() => new Set(detail?.mistakes.map(([name]) => name)), [detail]);
   const formula =
     formulas.find((it) => it.name === (chosenFormula ?? chosen)) ?? formulas[0] ?? null;
-  const select = (name: string) => {
+  const select = useCallback((name: string) => {
     chosenFormula = name;
     setChosen(name);
     setVehicle(null);
-  };
-  const add = async () => {
+  }, []);
+  const add = useCallback(async () => {
     const { maths, common } = text();
     const name = formulaName((await askText(maths.add, "", common.add)) ?? "");
     if (!name) return;
-    if (!formulas.some((it) => it.name === name)) {
-      await saveFormulas([...formulas, { name, text: "speed" }]);
+    const current = useStudio.getState().formulas;
+    if (!current.some((it) => it.name === name)) {
+      await saveFormulas([...current, { name, text: "speed" }]);
     }
     select(name);
-  };
+  }, [select]);
+  useEffect(() => {
+    const onMathsKey = (event: KeyboardEvent) => {
+      if (hasOverlay() || typing(event.target) || event.ctrlKey || event.metaKey || event.altKey) {
+        return;
+      }
+      if (event.key.toLowerCase() === "n") {
+        event.preventDefault();
+        void add();
+      }
+    };
+    window.addEventListener("keydown", onMathsKey);
+    return () => window.removeEventListener("keydown", onMathsKey);
+  }, [add]);
   const addVehicle = async () => {
     const { maths, common } = text();
     const name = await askText(maths.newVehicle, "", common.add);

@@ -74,7 +74,7 @@ function Sectors() {
         <tbody>
           {rows.map((row, index) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: sectors are their numbers
-            <tr key={index} onDoubleClick={() => showPart(row.from, row.to)}>
+            <tr key={index} className="clickable" onClick={() => showPart(row.from, row.to)}>
               <td>S{index + 1}</td>
               {row.times.map((time, lap) => {
                 const shown = laps[lap] as ShownLap;
@@ -160,7 +160,12 @@ function LapTimes() {
             const style = shown && colourOf(shown);
             const off = bestTime ? duration(lap) - duration(bestTime) : null;
             return (
-              <tr key={lap.number} onClick={() => toggleLap({ session, lap: lap.number })}>
+              <tr
+                key={lap.number}
+                className="clickable"
+                aria-selected={shown !== undefined}
+                onClick={() => toggleLap({ session, lap: lap.number })}
+              >
                 <td className="figure" style={style}>
                   {lap.number}
                 </td>
@@ -238,7 +243,7 @@ function Corners() {
         </thead>
         <tbody>
           {sorted.map((it) => (
-            <tr key={it.name} onClick={() => showPart(it.from, it.to)}>
+            <tr key={it.name} className="clickable" onClick={() => showPart(it.from, it.to)}>
               <td>
                 <b>{it.name}</b>
               </td>
@@ -281,7 +286,11 @@ function Summary() {
   const sum = worst.reduce((total, it) => total + it.lost, 0);
   return (
     <div className="summary">
-      <strong>
+      <strong
+        style={{
+          color: lost > 0.005 ? "var(--accent)" : lost < -0.005 ? "var(--good)" : undefined,
+        }}
+      >
         {lapTime(Math.abs(lost), 2)}
         <small>s {lost >= 0 ? words.tile.toFind : words.tile.faster}</small>
       </strong>

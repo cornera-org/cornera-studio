@@ -1,3 +1,4 @@
+import { Signal } from "../plot/signal.ts";
 import { currentWorkbook, saveWorkbook, text, useStudio } from "../state/studio.ts";
 import { defaultWorkbook, type Sheet, type Workbook } from "../state/workbook.ts";
 import { kindOf } from "../tiles/registry.ts";
@@ -7,6 +8,13 @@ import { configure, insert, type Node, newId, remove, type Side, tile, tiles } f
 
 const LONGEST = 50;
 const past: Workbook[] = [];
+const future: Workbook[] = [];
+
+export const historyState = new Signal({ canUndo: false, canRedo: false });
+
+function syncHistory() {
+  historyState.set({ canUndo: past.length > 0, canRedo: future.length > 0 });
+}
 
 const now = () => currentWorkbook(useStudio.getState());
 
@@ -18,17 +26,46 @@ export function currentSheet(): Sheet | undefined {
 
 function change(next: Workbook) {
   past.push(now());
+  future.length = 0;
   if (past.length > LONGEST) past.shift();
   saveWorkbook(next);
+  syncHistory();
 }
 
 export function undo() {
   const before = past.pop();
   if (!before) return;
+  future.push(now());
   saveWorkbook(before);
   if (!before.sheets.some((it) => it.id === useStudio.getState().sheet)) {
     useStudio.setState({ sheet: before.sheets[0]?.id ?? "" });
   }
+  syncHistory();
+}
+
+export function redo() {
+  const next = future.pop();
+  if (!next) return;
+  past.push(now());
+  if (past.length > LONGEST) past.shift();
+  saveWorkbook(next);
+  if (!next.sheets.some((it) => it.id === useStudio.getState().sheet)) {
+    useStudio.setState({ sheet: next.sheets[0]?.id ?? "" });
+  }
+  syncHistory();
+}
+
+/** Turns satellite imagery on or off for every map tile on the active sheet. */
+export function toggleSatelliteOnSheet(): boolean {
+  let layout = currentSheet()?.layout ?? null;
+  const maps = tiles(layout).filter((it) => it.type === "map");
+  if (!layout || maps.length === 0) return false;
+  const on = maps.some((it) => !it.settings.satellite);
+  for (const map of maps) {
+    layout = configure(layout, map.id, { satellite: on });
+  }
+  setLayout(layout);
+  return true;
 }
 
 export function setLayout(layout: Node | null) {

@@ -15,7 +15,24 @@ import {
   type Split,
   swap,
   type Tile,
+  tiles,
 } from "./tree.ts";
+
+/** Tracks whichever tile the pointer is currently over without re-rendering. */
+let hoveredTileId: string | null = null;
+
+/** Maximizes the hovered tile (or first traces tile), or restores the full sheet. */
+export function toggleMaximizeTile() {
+  const state = useStudio.getState();
+  if (state.maximized) {
+    useStudio.setState({ maximized: null });
+    return;
+  }
+  const all = tiles(currentSheet()?.layout ?? null);
+  const target =
+    all.find((it) => it.id === hoveredTileId) ?? all.find((it) => it.type === "traces") ?? all[0];
+  if (target) useStudio.setState({ maximized: target.id });
+}
 
 function Legend() {
   const words = useText();
@@ -123,7 +140,15 @@ function showLanding(drop: Drop) {
 }
 
 /** Redrawn only when this tile itself is another one. */
-const TileFrame = memo(function TileFrame({ tile, editing }: { tile: Tile; editing: boolean }) {
+const TileFrame = memo(function TileFrame({
+  tile,
+  editing,
+  maximized = false,
+}: {
+  tile: Tile;
+  editing: boolean;
+  maximized?: boolean;
+}) {
   const words = useText();
   const selected = useStudio((state) => state.editing && state.selected === tile.id);
   const drag = useTileDrag({ id: tile.id });
@@ -140,14 +165,25 @@ const TileFrame = memo(function TileFrame({ tile, editing }: { tile: Tile; editi
     <section
       className={selected ? "tile selected" : "tile"}
       data-tile={tile.id}
+      onPointerEnter={() => {
+        hoveredTileId = tile.id;
+      }}
+      onPointerLeave={() => {
+        if (hoveredTileId === tile.id) hoveredTileId = null;
+      }}
       onPointerDownCapture={() => editing && useStudio.setState({ selected: tile.id })}
     >
-      <header {...(editing ? drag.handlers : {})}>
+      <header
+        {...(editing ? drag.handlers : {})}
+        onDoubleClick={() =>
+          !editing && useStudio.setState({ maximized: maximized ? null : tile.id })
+        }
+      >
         <h3>{words.tiles[tile.type as KindName]}</h3>
         {Subtitle && <Subtitle {...props} />}
         {legend && <Legend />}
         <span className="grow" />
-        {editing && (
+        {editing ? (
           <button
             type="button"
             className="button plain"
@@ -155,6 +191,16 @@ const TileFrame = memo(function TileFrame({ tile, editing }: { tile: Tile; editi
             onClick={() => removeTile(tile.id)}
           >
             <Icon name="close" size={14} />
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={maximized ? "button plain tile-max active" : "button plain tile-max"}
+            aria-label={maximized ? words.view.restore : words.view.maximize}
+            title={`${maximized ? words.view.restore : words.view.maximize} (X)`}
+            onClick={() => useStudio.setState({ maximized: maximized ? null : tile.id })}
+          >
+            <Icon name={maximized ? "minimize" : "maximize"} size={13} />
           </button>
         )}
       </header>
@@ -165,7 +211,7 @@ const TileFrame = memo(function TileFrame({ tile, editing }: { tile: Tile; editi
   );
 });
 
-function Divider({ node, index }: { node: Split; index: number }) {
+function Divider({ node, index, editing }: { node: Split; index: number; editing: boolean }) {
   const element = useRef<HTMLDivElement>(null);
   const sizes = useRef<number[] | null>(null);
   const drag = (event: PointerEvent) => {
@@ -192,6 +238,7 @@ function Divider({ node, index }: { node: Split; index: number }) {
       ref={element}
       className="divider"
       onPointerDown={(event) => {
+        if (!editing && event.pointerType === "touch") return;
         sizes.current = node.sizes;
         event.currentTarget.setPointerCapture(event.pointerId);
       }}
@@ -215,11 +262,12 @@ function Branch({ node, editing }: { node: Node; editing: boolean }) {
         ...(index === 0
           ? []
           : [
-              editing ? (
-                <Divider key={`${part.id}/divider`} node={node} index={index - 1} />
-              ) : (
-                <div key={`${part.id}/divider`} className="divider" />
-              ),
+              <Divider
+                key={`${part.id}/divider`}
+                node={node}
+                index={index - 1}
+                editing={editing}
+              />,
             ]),
         <div key={part.id} className="part" style={{ flexGrow: node.sizes[index] }}>
           <Branch node={part} editing={editing} />
@@ -232,9 +280,13 @@ function Branch({ node, editing }: { node: Node; editing: boolean }) {
 export function Workbench({ layout }: { layout: Node | null }) {
   const words = useText();
   const editing = useStudio((state) => state.editing);
+  const maximized = useStudio((state) => state.maximized);
+  const solo = !editing && maximized ? tiles(layout).find((it) => it.id === maximized) : undefined;
   return (
     <div className="sheet">
-      {layout ? (
+      {solo ? (
+        <TileFrame tile={solo} editing={false} maximized />
+      ) : layout ? (
         <Branch node={layout} editing={editing} />
       ) : (
         <div className="empty">

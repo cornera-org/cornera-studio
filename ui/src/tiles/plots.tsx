@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { number, signed } from "../i18n/format.ts";
 import { Field } from "../parts/fields.tsx";
+import { Icon } from "../parts/icons.tsx";
 import { colours, FONT, lapColour } from "../plot/colours.ts";
 import { forget, nextFrame } from "../plot/frame.ts";
 import type { Line } from "../plot/line.ts";
@@ -405,7 +406,7 @@ export interface ValuesSettings {
 function Values({ settings }: TileProps<ValuesSettings>) {
   const laps = useLaps();
   const axis = useAxis();
-  const { own } = usePair();
+  const { own, reference } = usePair();
   const words = useText();
   const all = useLooks(settings.channels);
   const looks = useMemo(() => all.filter((it) => it.there), [all]);
@@ -413,18 +414,33 @@ function Values({ settings }: TileProps<ValuesSettings>) {
   const lines = useLines(laps, axis, channels);
   const box = useRef<HTMLDivElement>(null);
   const main = own ? laps.indexOf(own) : 0;
+  const refIndex = reference ? laps.indexOf(reference) : -1;
 
   const follow = useCallback(() => {
     const place = cursor.get() ?? 0;
     const outputs = box.current?.querySelectorAll("output");
+    const deltas = box.current?.querySelectorAll<HTMLElement>(".val-delta");
     looks.forEach((look, index) => {
       const line = lines[index]?.[main];
       const output = outputs?.[index];
       if (!output) return;
       const value = line ? (look.step ? line.near(place) : line.at(place)) : null;
       output.textContent = (look.id === DELTA ? signed : number)(value, look.decimals);
+      const deltaEl = deltas?.[index];
+      if (!deltaEl) return;
+      if (refIndex < 0 || look.id === DELTA) {
+        deltaEl.textContent = "";
+        return;
+      }
+      const refLine = lines[index]?.[refIndex];
+      const refVal = refLine ? (look.step ? refLine.near(place) : refLine.at(place)) : null;
+      if (value !== null && refVal !== null) {
+        deltaEl.textContent = signed(value - refVal, look.decimals);
+      } else {
+        deltaEl.textContent = "";
+      }
     });
-  }, [looks, lines, main]);
+  }, [looks, lines, main, refIndex]);
 
   useEffect(() => {
     follow();
@@ -448,8 +464,12 @@ function Values({ settings }: TileProps<ValuesSettings>) {
       {looks.map((look) => (
         <div key={look.id}>
           <output />
+          {reference && own !== reference && <small className="val-delta" />}
           <span className="quiet">
-            {look.name} {look.unit}
+            {look.name}
+            {look.unit && look.name.toLowerCase() !== look.unit.toLowerCase()
+              ? ` ${look.unit}`
+              : ""}
           </span>
         </div>
       ))}
@@ -483,7 +503,7 @@ export const values = kind<ValuesSettings>({
                 configure({ channels: settings.channels.filter((it) => it !== look.id) })
               }
             >
-              ×
+              <Icon name="close" size={14} />
             </button>
           </div>
         ))}

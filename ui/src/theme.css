@@ -19,6 +19,8 @@
   --good: #35d48a;
   --plot: #0e0e10;
   --grid: #1f1f23;
+  --shadow: 0 14px 36px rgb(0 0 0 / 48%);
+  --shadow-sm: 0 8px 22px rgb(0 0 0 / 38%);
   /* The reference, then the laps against it. */
   --lap-0: #b88cff;
   --lap-1: #4cc9f0;
@@ -49,6 +51,8 @@
   --good: #11803f;
   --plot: #fafaf8;
   --grid: #e6e6e1;
+  --shadow: 0 12px 32px rgb(0 0 0 / 13%), 0 2px 6px rgb(0 0 0 / 7%);
+  --shadow-sm: 0 6px 18px rgb(0 0 0 / 12%), 0 1px 4px rgb(0 0 0 / 6%);
   --lap-0: #7c3aed;
   --lap-1: #0a7ea4;
   --lap-2: #a16207;
@@ -88,6 +92,12 @@ select,
 textarea {
   font: inherit;
   color: inherit;
+}
+
+button:not(:disabled),
+select:not(:disabled),
+input[type="checkbox"]:not(:disabled) {
+  cursor: pointer;
 }
 
 h1,

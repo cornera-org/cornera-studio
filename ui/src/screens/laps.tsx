@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { toggleSidebar } from "../commands.ts";
 import { lapTime, signed } from "../i18n/format.ts";
 import { addTile, configureTile } from "../layout/edit.ts";
 import { tiles } from "../layout/tree.ts";
@@ -63,12 +64,22 @@ function LapPanel() {
   const whole: LapRef = { session: session.id, lap: 0 };
   return (
     <aside className="panel">
-      <div>
-        <h2>{sessionTitle(session)}</h2>
-        <p className="quiet">
-          {dayText(session.created)}{" "}
-          {session.simulated && <span className="tag">{words.library.simulated}</span>}
-        </p>
+      <div className="row">
+        <div className="grow" style={{ minWidth: 0 }}>
+          <h2>{sessionTitle(session)}</h2>
+          <p className="quiet">
+            {dayText(session.created)}{" "}
+            {session.simulated && <span className="tag">{words.library.simulated}</span>}
+          </p>
+        </div>
+        <button
+          type="button"
+          className="button plain narrow-only"
+          aria-label={words.view.sidebar}
+          onClick={toggleSidebar}
+        >
+          <Icon name="close" size={14} />
+        </button>
       </div>
       <div className="laplist">
         <button
@@ -110,12 +121,24 @@ function LapPanel() {
                 ]);
               }}
             >
-              <i className="mark" style={{ background: colour, borderColor: colour }} />
+              <i
+                className="mark"
+                style={{ background: colour, borderColor: colour }}
+                title={words.common.lap}
+              />
               <span className="off">{lap.number}</span>
               <span style={{ color: lap.number === best ? "var(--lap-0)" : undefined }}>
                 {lapTime(duration(lap))}
               </span>
-              <span className="off">{lap.number === best ? words.laps.best : signed(off, 2)}</span>
+              <span className="off">
+                {reference && sameLap(reference, ref) ? (
+                  <span className="tag">{words.laps.reference.slice(0, 3).toLowerCase()}</span>
+                ) : lap.number === best ? (
+                  words.laps.best
+                ) : (
+                  signed(off, 2)
+                )}
+              </span>
             </button>
           );
         })}
@@ -124,7 +147,8 @@ function LapPanel() {
         <span>{words.laps.compareWith}</span>
         <button
           type="button"
-          className="button"
+          className="button compare-btn"
+          title={`${words.laps.compareWith} (R)`}
           onClick={(event) =>
             openMenu(event.currentTarget, [
               {
@@ -135,9 +159,11 @@ function LapPanel() {
             ])
           }
         >
-          {reference
-            ? `${other ? `${dayText(reference.session.slice(0, 10))} · ` : ""}${words.common.lap} ${reference.lap}`
-            : words.laps.sessionBest}
+          <span>
+            {reference
+              ? `${other ? `${dayText(reference.session.slice(0, 10))} · ` : ""}${words.common.lap} ${reference.lap}`
+              : words.laps.sessionBest}
+          </span>
           <Icon name="down" size={13} />
         </button>
       </div>
@@ -178,6 +204,7 @@ function EditPanel() {
           <KindButton key={it} name={it} />
         ))}
       </div>
+      <hr className="sep" />
       {selected && kind ? (
         <>
           <span className="label">{words.tiles[selected.type as KindName]}</span>
@@ -201,6 +228,7 @@ export function LapsScreen() {
   const session = useStudio((state) => state.session);
   const loaded = useStudio((state) => (session ? state.details[session] !== undefined : false));
   const editing = useStudio((state) => state.editing);
+  const sidebarOpen = useStudio((state) => state.sidebarOpen);
   const layout = useStudio((state) => {
     const { sheets } = currentWorkbook(state);
     return (sheets.find((it) => it.id === state.sheet) ?? sheets[0])?.layout ?? null;
@@ -221,8 +249,8 @@ export function LapsScreen() {
     );
   }
   return (
-    <div className={editing ? "laps editing" : "laps"}>
-      {!editing && <LapPanel />}
+    <div className={editing ? "laps editing" : sidebarOpen ? "laps" : "laps collapsed"}>
+      {!editing && sidebarOpen && <LapPanel />}
       {loaded ? <Workbench layout={layout} /> : <div />}
       {editing && <EditPanel />}
     </div>

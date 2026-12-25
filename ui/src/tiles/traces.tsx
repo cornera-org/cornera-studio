@@ -11,7 +11,22 @@ import type { Line } from "../plot/line.ts";
 import { niceRange, niceStep, niceTimeStep, placesOf, ticks } from "../plot/scale.ts";
 import { type Paint, Surface, type SurfaceHandle } from "../plot/surface.tsx";
 import { DELTA } from "../service/lines.ts";
-import { fit, isPinned, pan, pin, pointAt, view, zoom } from "../state/moves.ts";
+import {
+  datum,
+  fit,
+  isPinned,
+  markDatum,
+  moveTo,
+  pan,
+  pin,
+  pinned,
+  pointAt,
+  setDatum,
+  view,
+  zoom,
+  zoomDatum,
+} from "../state/moves.ts";
+import { playing, stopPlayback } from "../state/playback.ts";
 import {
   cursor,
   fitText,
@@ -145,6 +160,7 @@ function Traces({ settings, configure }: TileProps<TracesSettings>) {
   const box = useRef<HTMLDivElement>(null);
   const over = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
+  const showExtrema = useStudio((state) => state.showExtrema);
 
   const paint = useCallback<Paint>(
     (context, width, height) => {
@@ -170,6 +186,9 @@ function Traces({ settings, configure }: TileProps<TracesSettings>) {
         const area: Area = { x: LEFT, width: width - LEFT - RIGHT, ...place, from, to, low, high };
         context.fillStyle = theme.plot;
         context.fillRect(area.x, area.y, area.width, area.height);
+        context.strokeStyle = theme.line;
+        context.lineWidth = 1;
+        context.strokeRect(area.x + 0.5, area.y + 0.5, area.width - 1, area.height - 1);
 
         const up = area.height / (high - low);
         const level = (value: number) => area.y + area.height - (value - low) * up;
@@ -221,23 +240,110 @@ function Traces({ settings, configure }: TileProps<TracesSettings>) {
           if (!line) continue;
           const ref = laps[lap];
           const colour = theme[lapColour(ref?.colour ?? 0)];
-          context.beginPath();
-          trace(context, line, area);
-          context.strokeStyle = look.id === DELTA && laps.length === 2 ? theme.bad : colour;
-          // Several channels in a pane differ in their lines, laps in colours.
-          context.setLineDash(channel === 0 ? [] : [6 - channel, 3 + channel]);
-          context.lineWidth = 1.6;
-          context.stroke();
-          context.setLineDash([]);
-          if (pane.fill && ref === laps.at(-1) && looks.length === 1) {
-            fillTo(context, line, area, 0);
-            context.globalAlpha = 0.18;
-            context.fillStyle = context.strokeStyle;
-            context.fill();
-            context.globalAlpha = 1;
+          const isTwoLapDelta = look.id === DELTA && laps.length === 2;
+          if (isTwoLapDelta) {
+            const zeroY = Math.max(area.y, Math.min(area.y + area.height, level(0)));
+            const paintSide = (y: number, h: number, stroke: string) => {
+              if (h <= 0) return;
+              context.save();
+              context.beginPath();
+              context.rect(area.x, y, area.width, h);
+              context.clip();
+              context.beginPath();
+              trace(context, line, area);
+              context.strokeStyle = stroke;
+              context.lineWidth = 1.6;
+              context.stroke();
+              if (pane.fill && ref === laps.at(-1) && looks.length === 1) {
+                fillTo(context, line, area, 0);
+                context.globalAlpha = 0.18;
+                context.fillStyle = stroke;
+                context.fill();
+                context.globalAlpha = 1;
+              }
+              context.restore();
+            };
+            paintSide(area.y, zeroY - area.y, theme.bad);
+            paintSide(zeroY, area.y + area.height - zeroY, theme.good);
+          } else {
+            context.beginPath();
+            trace(context, line, area);
+            context.strokeStyle = colour;
+            // Several channels in a pane differ in their lines, laps in colours.
+            context.setLineDash(channel === 0 ? [] : [6 - channel, 3 + channel]);
+            context.lineWidth = 1.6;
+            context.stroke();
+            context.setLineDash([]);
+            if (pane.fill && ref === laps.at(-1) && looks.length === 1) {
+              fillTo(context, line, area, 0);
+              context.globalAlpha = 0.18;
+              context.fillStyle = context.strokeStyle;
+              context.fill();
+              context.globalAlpha = 1;
+            }
           }
         }
         context.restore();
+
+        if (showExtrema && place.height > 44) {
+          const primary = own.findLast((it) => it.channel === 0 && it.line);
+          if (primary?.line) {
+            const line = primary.line;
+            const firstIdx = Math.max(0, Math.floor(from / line.step));
+            const lastIdx = Math.min(line.values.length - 1, Math.ceil(to / line.step));
+            let minVal = Number.POSITIVE_INFINITY;
+            let maxVal = Number.NEGATIVE_INFINITY;
+            let minIdx = -1;
+            let maxIdx = -1;
+            for (let i = firstIdx; i <= lastIdx; i++) {
+              const v = line.values[i];
+              if (v === undefined || Number.isNaN(v)) continue;
+              if (v < minVal) {
+                minVal = v;
+                minIdx = i;
+              }
+              if (v > maxVal) {
+                maxVal = v;
+                maxIdx = i;
+              }
+            }
+            if (minIdx >= 0 && maxIdx >= 0 && maxVal > minVal) {
+              const colour = theme[lapColour(laps[primary.lap]?.colour ?? 0)];
+              const marker = (idx: number, val: number, top: boolean) => {
+                const mx = at(idx * line.step);
+                const my = level(val);
+                context.beginPath();
+                context.arc(mx, my, 3, 0, 2 * Math.PI);
+                context.fillStyle = colour;
+                context.fill();
+                context.strokeStyle = theme.plot;
+                context.lineWidth = 1.5;
+                context.stroke();
+                const label = number(val, primary.look.decimals);
+                const tx = Math.max(area.x + 20, Math.min(area.x + area.width - 20, mx));
+                const nearEdge = top ? my - area.y < 16 : area.y + area.height - my < 16;
+                context.font = '500 10.5px "JetBrains Mono", ui-monospace, monospace';
+                context.textAlign = "center";
+                context.textBaseline = top
+                  ? nearEdge
+                    ? "top"
+                    : "bottom"
+                  : nearEdge
+                    ? "bottom"
+                    : "top";
+                const ty = top ? (nearEdge ? my + 5 : my - 5) : nearEdge ? my - 5 : my + 5;
+                context.strokeStyle = theme.plot;
+                context.lineWidth = 3;
+                context.strokeText(label, tx, ty);
+                context.fillStyle = colour;
+                context.fillText(label, tx, ty);
+                context.font = FONT;
+              };
+              marker(maxIdx, maxVal, true);
+              marker(minIdx, minVal, false);
+            }
+          }
+        }
       });
 
       context.fillStyle = theme.muted;
@@ -256,45 +362,139 @@ function Traces({ settings, configure }: TileProps<TracesSettings>) {
         end = x + half;
       }
     },
-    [drawn, laps, axis, corners, sectors],
+    [drawn, laps, axis, corners, sectors, showExtrema],
   );
 
   const follow = useCallback(() => {
     const layer = over.current;
     if (!layer) return;
     const place = cursor.get();
+    const refPlace = datum.get();
     const [from, to] = view();
+    const inner = size.width - LEFT - RIGHT;
+    const xOf = (p: number) => LEFT + ((p - from) / (to - from)) * inner;
     const mark = layer.querySelector<HTMLElement>(".cursorline");
     const seen = place !== null && place >= from && place <= to;
     if (mark) {
       mark.hidden = !seen;
+      mark.classList.toggle("pinned", pinned.get());
       if (seen) {
-        const x = LEFT + ((place - from) / (to - from)) * (size.width - LEFT - RIGHT);
-        mark.style.transform = `translateX(${x}px)`;
+        mark.style.transform = `translateX(${xOf(place)}px)`;
         const label = mark.firstElementChild;
         if (label) label.textContent = placeText(place, axis, axis === "time" ? 0.1 : 1);
       }
     }
-    const outputs = layer.querySelectorAll("output");
+    const datumLine = layer.querySelector<HTMLElement>(".datumline");
+    const datumSeen = refPlace !== null && refPlace >= from && refPlace <= to;
+    if (datumLine) {
+      datumLine.hidden = !datumSeen;
+      if (datumSeen) {
+        datumLine.style.transform = `translateX(${xOf(refPlace)}px)`;
+        const label = datumLine.firstElementChild;
+        if (label) label.textContent = placeText(refPlace, axis, axis === "time" ? 0.1 : 1);
+      }
+    }
+    const shade = layer.querySelector<HTMLElement>(".measure");
+    if (shade) {
+      const spanOn = refPlace !== null && place !== null && Math.abs(place - refPlace) > 1e-3;
+      shade.hidden = !spanOn;
+      if (spanOn && inner > 0) {
+        const [a, b] = refPlace < place ? [refPlace, place] : [place, refPlace];
+        const leftPx = Math.max(LEFT, xOf(a));
+        const rightPx = Math.min(size.width - RIGHT, xOf(b));
+        if (rightPx <= leftPx) {
+          shade.hidden = true;
+        } else {
+          shade.style.transform = `translateX(${leftPx}px)`;
+          shade.style.width = `${rightPx - leftPx}px`;
+          const span = b - a;
+          const label = shade.firstElementChild;
+          if (label) {
+            label.textContent =
+              axis === "distance" ? `Δ ${metres(span)}` : `Δ ${span.toFixed(3)} s`;
+          }
+        }
+      }
+    }
+    const pills = layer.querySelectorAll<HTMLElement>(".pane-values");
+    for (const pill of pills) {
+      pill.hidden = place === null;
+    }
+    const outputs = layer.querySelectorAll<HTMLElement>("output");
+    const deltas = layer.querySelectorAll<HTMLElement>(".delta-val");
     let next = 0;
-    for (const { own } of drawn) {
-      for (const { line, look } of own) {
+    drawn.forEach(({ own, looks }, paneIndex) => {
+      for (const { line, look, lap } of own) {
         const output = outputs[next++];
         if (!output) continue;
         const value =
           place === null || !line ? null : look.step ? line.near(place) : line.at(place);
+        const isTwoLapDelta = look.id === DELTA && laps.length === 2;
         const write = look.id === DELTA ? signed : number;
         const shown = value === null ? "" : write(value, look.decimals);
         if (output.textContent !== shown) output.textContent = shown;
+        if (isTwoLapDelta) {
+          output.style.color =
+            value === null || Math.abs(value) <= 0.0005
+              ? "var(--muted)"
+              : value > 0
+                ? "var(--bad)"
+                : "var(--good)";
+        } else {
+          output.style.color = `var(--${lapColour(laps[lap]?.colour ?? 0)})`;
+        }
       }
-    }
-  }, [drawn, axis, size.width]);
+      const deltaEl = deltas[paneIndex];
+      if (!deltaEl) return;
+      if (refPlace !== null && place !== null) {
+        const primary = own.findLast((it) => it.channel === 0 && it.line);
+        const line = primary?.line;
+        const look = primary?.look;
+        const curVal = !line || !look ? null : look.step ? line.near(place) : line.at(place);
+        const refVal = !line || !look ? null : look.step ? line.near(refPlace) : line.at(refPlace);
+        if (curVal !== null && refVal !== null && look) {
+          const diff = curVal - refVal;
+          deltaEl.hidden = false;
+          deltaEl.textContent = `Δ ${signed(diff, look.decimals)}`;
+          deltaEl.style.color =
+            look.id === DELTA
+              ? diff > 0.0005
+                ? "var(--bad)"
+                : diff < -0.0005
+                  ? "var(--good)"
+                  : "var(--muted)"
+              : "var(--accent)";
+          return;
+        }
+      } else if (
+        laps.length === 2 &&
+        looks.length === 1 &&
+        looks[0]?.id !== DELTA &&
+        place !== null &&
+        own[0]?.line &&
+        own[1]?.line
+      ) {
+        const look = own[0].look;
+        const a = look.step ? own[0].line.near(place) : own[0].line.at(place);
+        const b = look.step ? own[1].line.near(place) : own[1].line.at(place);
+        if (a !== null && b !== null) {
+          deltaEl.hidden = false;
+          deltaEl.textContent = `Δ ${signed(b - a, look.decimals)}`;
+          deltaEl.style.color = "var(--muted)";
+          return;
+        }
+      }
+      deltaEl.hidden = true;
+    });
+  }, [drawn, axis, size.width, laps]);
 
   useEffect(() => {
     follow();
     const soon = () => nextFrame(follow);
     const stops = [
       cursor.subscribe(soon),
+      datum.subscribe(soon),
+      pinned.subscribe(soon),
       range.subscribe(soon),
       range.subscribe(() => surface.current?.draw()),
     ];
@@ -326,29 +526,34 @@ function Traces({ settings, configure }: TileProps<TracesSettings>) {
     };
     return attachGestures(element, {
       hover: (x) => pointAt(x === null || x < LEFT ? null : placeOf(x)),
-      pin: () => pin(),
+      pin: () => {
+        if (playing.get()) stopPlayback();
+        pin();
+      },
       pan(pixels) {
+        if (playing.get()) stopPlayback();
         const [from, to] = view();
         pan((-pixels / inner()) * (to - from));
       },
-      zoom: (factor, x) => zoom(factor, placeOf(x)),
+      zoom: (factor, x) => {
+        if (playing.get()) stopPlayback();
+        zoom(factor, placeOf(x));
+      },
       fit,
       measure(from, to) {
-        const shade = over.current?.querySelector<HTMLElement>(".measure");
-        if (!shade) return;
-        shade.hidden = to === null;
-        if (to === null) return;
-        const [left, right] = from < to ? [from, to] : [to, from];
-        shade.style.transform = `translateX(${left}px)`;
-        shade.style.width = `${right - left}px`;
-        const span = placeOf(right) - placeOf(left);
-        const kind = useStudio.getState().axis;
-        const label = shade.firstElementChild;
-        if (label) label.textContent = kind === "distance" ? metres(span) : `${span.toFixed(3)} s`;
+        if (to === null) {
+          setDatum(null);
+          return;
+        }
+        if (playing.get()) stopPlayback();
+        setDatum(placeOf(from));
+        pin(true);
+        moveTo(placeOf(to));
       },
       menu(event) {
         const it = latest.current;
-        const words = text().tile;
+        const state = useStudio.getState();
+        const words = text();
         const y = event.clientY - element.getBoundingClientRect().top;
         const places = placePanes(
           element.clientHeight,
@@ -371,12 +576,13 @@ function Traces({ settings, configure }: TileProps<TracesSettings>) {
             channels: [...pane.channels.filter((id) => id !== channel), channel],
           }));
         };
+        const hasDatum = datum.get() !== null;
         openMenu(event, [
           ...(hit
             ? [
-                { text: words.addChannel, key: "C", do: () => void addChannel() },
+                { text: words.tile.addChannel, key: "C", do: () => void addChannel() },
                 ...hit.looks.map((look) => ({
-                  text: `${words.removeChannel}: ${look.name}`,
+                  text: `${words.tile.removeChannel}: ${look.name}`,
                   do: () =>
                     it.change(hit.index, (pane) => {
                       const channels = pane.channels.filter((id) => id !== look.id);
@@ -386,9 +592,24 @@ function Traces({ settings, configure }: TileProps<TracesSettings>) {
                 "line" as const,
               ]
             : []),
-          { text: words.addPane, do: () => void addPane() },
+          { text: words.tile.addPane, do: () => void addPane() },
           "line",
-          { text: fitText(useStudio.getState()), key: "F", do: fit },
+          {
+            text: hasDatum ? words.view.clearDatum : words.view.setDatum,
+            key: "M",
+            do: markDatum,
+          },
+          ...(hasDatum
+            ? [{ text: words.view.zoomDatum, key: "↵", do: () => void zoomDatum() }]
+            : []),
+          {
+            text: words.view.extrema,
+            key: "V",
+            colour: state.showExtrema ? "var(--accent)" : undefined,
+            do: () => useStudio.setState(({ showExtrema }) => ({ showExtrema: !showExtrema })),
+          },
+          "line",
+          { text: fitText(state), key: "F", do: fit },
         ]);
       },
     });
@@ -405,25 +626,33 @@ function Traces({ settings, configure }: TileProps<TracesSettings>) {
       <div ref={over} className="over">
         {drawn.map(({ index, looks, own }, at) => (
           <div key={index} className="pane" style={{ top: places[at]?.y }}>
-            {looks.map((look) => (
-              <span key={look.id}>
-                <b>{look.name}</b> <small>{look.unit}</small>
-              </span>
-            ))}
+            <span className="pane-title">
+              {looks.map((look) => (
+                <span key={look.id}>
+                  <b>{look.name}</b> <small>{look.unit}</small>
+                </span>
+              ))}
+            </span>
             <span className="grow" />
-            {own.map(({ look, lap }) => (
-              <output
-                key={`${look.id}/${lap}`}
-                hidden={look.id === DELTA && laps[lap]?.colour === 0}
-                style={{ color: `var(--${lapColour(laps[lap]?.colour ?? 0)})` }}
-              />
-            ))}
+            <span className="pane-values" hidden>
+              {own.map(({ look, lap }) => (
+                <output
+                  key={`${look.id}/${lap}`}
+                  hidden={look.id === DELTA && laps[lap]?.colour === 0}
+                  style={{ color: `var(--${lapColour(laps[lap]?.colour ?? 0)})` }}
+                />
+              ))}
+              <span className="delta-val" hidden />
+            </span>
           </div>
         ))}
-        <div className="cursorline" style={{ height: size.height - BOTTOM }} hidden>
+        <div className="measure" style={{ top: TOP, bottom: BOTTOM }} hidden>
           <span />
         </div>
-        <div className="measure" style={{ top: TOP, bottom: BOTTOM }} hidden>
+        <div className="datumline" style={{ height: size.height - BOTTOM }} hidden>
+          <span />
+        </div>
+        <div className="cursorline" style={{ height: size.height - BOTTOM }} hidden>
           <span />
         </div>
       </div>
@@ -452,9 +681,10 @@ function Options({ settings, configure }: TileProps<TracesSettings>) {
       configure({ panes: [...panes, { channels: [channel], height: 1 }] });
     else change(index, { channels: [...pane.channels.filter((it) => it !== channel), channel] });
   };
-  const move = (index: number) => {
+  const move = (index: number, by: 1 | -1) => {
     const next = [...panes];
-    next.splice(index - 1, 0, ...next.splice(index, 1));
+    if (!next[index + by]) return;
+    next.splice(index + by, 0, ...next.splice(index, 1));
     configure({ panes: next });
   };
   return (
@@ -523,9 +753,19 @@ function Options({ settings, configure }: TileProps<TracesSettings>) {
                 type="button"
                 className="button plain"
                 aria-label="↑"
-                onClick={() => move(index)}
+                onClick={() => move(index, -1)}
               >
-                ↑
+                <Icon name="up" size={14} />
+              </button>
+            )}
+            {index < panes.length - 1 && (
+              <button
+                type="button"
+                className="button plain"
+                aria-label="↓"
+                onClick={() => move(index, 1)}
+              >
+                <Icon name="down" size={14} />
               </button>
             )}
           </div>

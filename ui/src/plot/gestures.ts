@@ -90,7 +90,6 @@ export function attachGestures(element: HTMLElement, on: Gestures): () => void {
     window.clearTimeout(timer);
     if (!down.delete(event.pointerId)) return;
     if (event.type === "pointerup" && mode === "press") {
-      on.measure(0, null);
       on.pin();
     }
     // The finger that is left does not move the cursor away.

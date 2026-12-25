@@ -84,3 +84,64 @@ export function beside(
   const length = Math.hypot(dx, dy) || 1;
   return [here[0] + (dy / length) * away, here[1] - (dx / length) * away];
 }
+
+export interface PlacedLabel {
+  anchor: [number, number];
+  x: number;
+  y: number;
+  radius: number;
+}
+
+/** Separates overlapping map labels/circles deterministically while keeping them
+ * near their ideal position and inside the canvas bounds. */
+export function spreadLabels(
+  items: PlacedLabel[],
+  width: number,
+  height: number,
+  pad = 4,
+  iterations = 40,
+): PlacedLabel[] {
+  const placed = items.map((it) => ({ ...it }));
+  const origins = items.map((it) => [it.x, it.y] as const);
+  for (let step = 0; step < iterations; step++) {
+    // Pull gently toward ideal position first, then enforce separation and bounds last.
+    if (step < iterations - 4) {
+      for (let i = 0; i < placed.length; i++) {
+        const item = placed[i] as PlacedLabel;
+        const [ox, oy] = origins[i] as readonly [number, number];
+        item.x += (ox - item.x) * 0.08;
+        item.y += (oy - item.y) * 0.08;
+      }
+    }
+    for (let i = 0; i < placed.length; i++) {
+      const a = placed[i] as PlacedLabel;
+      for (let j = i + 1; j < placed.length; j++) {
+        const b = placed[j] as PlacedLabel;
+        let dx = b.x - a.x;
+        let dy = b.y - a.y;
+        let dist = Math.hypot(dx, dy);
+        const minDist = a.radius + b.radius + pad;
+        if (dist < minDist) {
+          if (dist < 0.01) {
+            const angle = (i + j) * 2.39996;
+            dx = Math.cos(angle);
+            dy = Math.sin(angle);
+            dist = 1;
+          }
+          const push = (minDist - dist) * 0.55;
+          const [ux, uy] = [dx / dist, dy / dist];
+          a.x -= ux * push;
+          a.y -= uy * push;
+          b.x += ux * push;
+          b.y += uy * push;
+        }
+      }
+    }
+    for (const item of placed) {
+      const margin = item.radius + pad;
+      if (width > margin * 2) item.x = Math.max(margin, Math.min(width - margin, item.x));
+      if (height > margin * 2) item.y = Math.max(margin, Math.min(height - margin, item.y));
+    }
+  }
+  return placed;
+}

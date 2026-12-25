@@ -71,6 +71,11 @@ export interface Studio {
   axis: Axis;
   editing: boolean;
   selected: string | null;
+  maximized: string | null;
+  showExtrema: boolean;
+  sidebarOpen: boolean;
+  shortcutsOpen: boolean;
+  chord: string | null;
   palette: boolean;
   notice: { text: string; bad: boolean } | null;
 }
@@ -120,6 +125,11 @@ export const useStudio = create<Studio>(() => ({
   axis: "distance",
   editing: false,
   selected: null,
+  maximized: null,
+  showExtrema: false,
+  sidebarOpen: true,
+  shortcutsOpen: false,
+  chord: null,
   palette: false,
   notice: null,
 }));
@@ -172,6 +182,11 @@ export function notify(message: string, bad = false) {
   set({ notice: { text: message, bad } });
   window.clearTimeout(hideNotice);
   hideNotice = window.setTimeout(() => set({ notice: null }), bad ? 8000 : 4000);
+}
+
+export function dismissNotice() {
+  window.clearTimeout(hideNotice);
+  set({ notice: null });
 }
 
 /** Tells people what went wrong, and gives nothing. */
@@ -267,7 +282,7 @@ export function load(session: string): Promise<SessionDetail> {
 
 /** Shows a session: its best lap, and the last one that was driven against it. */
 export async function open(session: string) {
-  set({ session, screen: "laps", laps: [], reference: null });
+  set({ session, screen: "laps", laps: [], reference: null, maximized: null });
   const detail = await attempt(load(session));
   if (!detail || get().session !== session) return;
   const best = bestLap(detail);
@@ -493,6 +508,7 @@ export async function deleteSessions(ids: string[]) {
     sessions,
     details,
     session: gone(session) ? null : session,
+    maximized: gone(session) ? null : get().maximized,
     laps: laps.filter((it) => !gone(it.session)),
     reference: gone(reference?.session) ? null : reference,
   });

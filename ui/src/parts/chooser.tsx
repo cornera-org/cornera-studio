@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { create } from "zustand";
 import { useText } from "../state/studio.ts";
+import { Icon } from "./icons.tsx";
 
 export interface Choice {
   id: string;
@@ -55,6 +56,10 @@ export function isChoosing() {
   return useAsked.getState().asked !== null;
 }
 
+export function closeChooser() {
+  useAsked.getState().asked?.answer(null);
+}
+
 function List({ asked }: { asked: Asked }) {
   const text = useText();
   const [query, setQuery] = useState("");
@@ -81,18 +86,22 @@ function List({ asked }: { asked: Asked }) {
       onPointerDown={(event) => event.target === event.currentTarget && asked.answer(null)}
     >
       <div className="palette" role="dialog" aria-modal="true" aria-label={asked.title}>
-        <input
-          // biome-ignore lint/a11y/noAutofocus: people opened it to type
-          autoFocus
-          value={query}
-          placeholder={asked.title}
-          aria-label={asked.title}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setAt(0);
-          }}
-          onKeyDown={key}
-        />
+        <div className="palette-head">
+          <Icon name="search" size={16} />
+          <input
+            // biome-ignore lint/a11y/noAutofocus: people opened it to type
+            autoFocus
+            value={query}
+            placeholder={asked.title}
+            aria-label={asked.title}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setAt(0);
+            }}
+            onKeyDown={key}
+          />
+          <kbd>Esc</kbd>
+        </div>
         {/* The search field keeps the focus, and its keys move through the list. */}
         <ul ref={list} role="listbox" aria-label={asked.title}>
           {found.map((it, index) => (

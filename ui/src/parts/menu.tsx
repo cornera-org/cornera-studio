@@ -114,16 +114,22 @@ export function Dialog({
   title,
   children,
   onClose,
+  className = "dialog",
 }: {
   title: string;
   children: ReactNode;
   onClose: () => void;
+  className?: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
     const first = box.current?.querySelector<HTMLElement>("[autofocus], input, .button.main");
-    first?.focus();
+    if (first?.closest(".wide-dialog") && first.tagName !== "INPUT") {
+      box.current?.focus();
+    } else {
+      first?.focus();
+    }
     return () => before?.focus();
   }, []);
   return (
@@ -136,7 +142,14 @@ export function Dialog({
         if (event.key === "Escape") onClose();
       }}
     >
-      <div ref={box} className="dialog" role="dialog" aria-modal="true" aria-label={title}>
+      <div
+        ref={box}
+        className={className}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        tabIndex={-1}
+      >
         <h2>{title}</h2>
         {children}
       </div>

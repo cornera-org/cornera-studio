@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { hasOverlay, typing } from "../commands.ts";
 import { bytes, kilometres, lapTime, number } from "../i18n/format.ts";
 import { askSure } from "../parts/ask.tsx";
 import { choose } from "../parts/chooser.tsx";
@@ -145,11 +146,13 @@ async function addCar({ id, cars, car }: SessionInfo) {
 function Group({
   sessions,
   marked,
+  focusedId,
   mark,
   edit,
 }: {
   sessions: SessionInfo[];
   marked: Set<string>;
+  focusedId: string | null;
   mark: (id: string, more: boolean) => void;
   edit: (session: SessionInfo) => void;
 }) {
@@ -199,6 +202,8 @@ function Group({
             return (
               <tr
                 key={it.id}
+                data-session={it.id}
+                data-focused={focusedId === it.id || undefined}
                 aria-selected={marked.has(it.id)}
                 onPointerEnter={() => ahead.session(it.id)}
                 onClick={(event) => {
@@ -315,14 +320,25 @@ function Filters({
           {kilometres(sessions.reduce((sum, it) => sum + (it.distance ?? 0), 0))}
         </p>
       </div>
-      <input
-        className="input"
-        type="search"
-        placeholder={words.common.search}
-        aria-label={words.common.search}
-        value={filter.words}
-        onChange={(event) => onChange({ ...filter, words: event.target.value })}
-      />
+      <div className="search-box">
+        <input
+          className="input"
+          type="search"
+          data-search="true"
+          placeholder={words.common.search}
+          aria-label={words.common.search}
+          value={filter.words}
+          onChange={(event) => onChange({ ...filter, words: event.target.value })}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.stopPropagation();
+              if (filter.words) onChange({ ...filter, words: "" });
+              else event.currentTarget.blur();
+            }
+          }}
+        />
+        {!filter.words && <kbd className="search-kbd">/</kbd>}
+      </div>
       <Chips
         title={words.library.track}
         options={tracks.map((it) => [it, trackName(it)])}
@@ -558,8 +574,10 @@ export function LibraryScreen() {
   const words = useText();
   const byId = useStudio((state) => state.sessions);
   const tracks = useStudio((state) => state.tracks);
+  const extensions = useStudio((state) => state.extensions);
   const [filter, setFilter] = useState(NO_FILTER);
   const [marked, setMarked] = useState<Set<string>>(new Set());
+  const [focusedId, setFocusedId] = useState<string | null>(null);
   const [edited, setEdited] = useState<SessionInfo | null>(null);
   const [over, setOver] = useState(false);
   const inBrowser = useStudio((state) => state.folder === null);
@@ -589,12 +607,74 @@ export function LibraryScreen() {
     return groupSessions(sessions.filter(fits));
   }, [sessions, filter, tracks]);
 
-  const mark = (id: string) =>
-    setMarked((before) => {
-      const next = new Set(before);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
+  const flatIds = useMemo(() => groups.flat().map((it) => it.id), [groups]);
+
+  const mark = useCallback(
+    (id: string) =>
+      setMarked((before) => {
+        const next = new Set(before);
+        if (!next.delete(id)) next.add(id);
+        return next;
+      }),
+    [],
+  );
+
+  const filtered = Boolean(filter.track || filter.vehicle || filter.year || filter.words);
+
+  useEffect(() => {
+    const onLibraryKey = (event: KeyboardEvent) => {
+      if (hasOverlay() || typing(event.target) || event.ctrlKey || event.metaKey || event.altKey) {
+        return;
+      }
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        if (flatIds.length === 0) return;
+        event.preventDefault();
+        const at = focusedId ? flatIds.indexOf(focusedId) : -1;
+        const next =
+          event.key === "ArrowDown"
+            ? (flatIds[at + 1] ?? flatIds[0])
+            : (flatIds[at - 1] ?? flatIds.at(-1));
+        if (!next) return;
+        setFocusedId(next);
+        document
+          .querySelector<HTMLElement>(`[data-session="${next}"]`)
+          ?.scrollIntoView({ block: "nearest" });
+        return;
+      }
+      if (event.key === "Enter" && focusedId && flatIds.includes(focusedId)) {
+        event.preventDefault();
+        void open(focusedId);
+        return;
+      }
+      if (event.key === " " && focusedId && flatIds.includes(focusedId)) {
+        event.preventDefault();
+        mark(focusedId);
+        return;
+      }
+      if (event.key === "Escape") {
+        if (marked.size > 0) setMarked(new Set());
+        else if (filtered) setFilter(NO_FILTER);
+        else setFocusedId(null);
+        return;
+      }
+      if (event.key.toLowerCase() === "i") {
+        event.preventDefault();
+        void pick({ extensions }).then((paths) => importFiles(paths));
+      }
+    };
+    window.addEventListener("keydown", onLibraryKey);
+    return () => window.removeEventListener("keydown", onLibraryKey);
+  }, [flatIds, focusedId, marked.size, filtered, extensions, mark]);
+
+  const removeMarked = async () => {
+    const ids = [...marked];
+    if (ids.length === 0) return;
+    const { library, common } = text();
+    if (await askSure(library.delete, library.deleteAsk, common.delete)) {
+      await deleteSessions(ids);
+      setMarked(new Set());
+    }
+  };
   const example = async () => {
     const id = await attempt(ask({ do: "add_example" }));
     if (id) notify(words.common.done);
@@ -603,9 +683,44 @@ export function LibraryScreen() {
     <div className={over ? "library dropping" : "library"}>
       <Filters sessions={sessions} filter={filter} onChange={setFilter} />
       <div className="groups">
+        {marked.size > 0 && (
+          <div className="selection-bar">
+            <span className="grow">
+              <b className="figure">{marked.size}</b> {words.library.selected}
+            </span>
+            <button
+              type="button"
+              className="button"
+              onClick={() => void exportSessions([...marked])}
+            >
+              {words.library.export}
+            </button>
+            <button type="button" className="button bad" onClick={() => void removeMarked()}>
+              {words.common.delete}
+            </button>
+            <button type="button" className="button plain" onClick={() => setMarked(new Set())}>
+              {words.common.clear}
+            </button>
+          </div>
+        )}
         {groups.map((it) => (
-          <Group key={it[0]?.id} sessions={it} marked={marked} mark={mark} edit={setEdited} />
+          <Group
+            key={it[0]?.id}
+            sessions={it}
+            marked={marked}
+            focusedId={focusedId}
+            mark={mark}
+            edit={setEdited}
+          />
         ))}
+        {sessions.length > 0 && groups.length === 0 && (
+          <div className="empty">
+            <span>{words.palette.nothing}</span>
+            <button type="button" className="button" onClick={() => setFilter(NO_FILTER)}>
+              {words.common.reset}
+            </button>
+          </div>
+        )}
         {sessions.length === 0 && (
           <div className="empty">
             <h2>{words.library.empty}</h2>

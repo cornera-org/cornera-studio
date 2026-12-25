@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { columnOf, latOf, levelFor, lonOf, paintGround, rowOf } from "../src/plot/ground.ts";
 import { Line, parseLines } from "../src/plot/line.ts";
-import { fitRoute, nearest, project, spot } from "../src/plot/route.ts";
+import { fitRoute, nearest, project, spot, spreadLabels } from "../src/plot/route.ts";
 import { niceRange, niceStep, niceTimeStep, placesOf, ticks } from "../src/plot/scale.ts";
 
 const line = (step: number, ...values: number[]) => new Line(step, new Float32Array(values));
@@ -108,4 +108,36 @@ test("steps of time are round on a clock", () => {
     30, 0.5, 18_000,
   ]);
   expect([2.5, -0.30000000000000004, 200, 1e-7, 0.025].map(placesOf)).toEqual([1, 1, 0, 0, 3]);
+});
+
+test("overlapping labels spread apart and stay inside bounds", () => {
+  const pad = 4;
+  const placed = spreadLabels(
+    [
+      { anchor: [50, 50], x: 50, y: 50, radius: 18 },
+      { anchor: [52, 51], x: 52, y: 51, radius: 16 },
+      { anchor: [50, 50], x: 50, y: 50, radius: 14 },
+    ],
+    240,
+    240,
+    pad,
+  );
+  expect(placed).toHaveLength(3);
+  for (const item of placed) {
+    expect(Number.isFinite(item.x)).toBe(true);
+    expect(Number.isFinite(item.y)).toBe(true);
+    expect(item.x).toBeGreaterThanOrEqual(item.radius + pad - 1e-6);
+    expect(item.x).toBeLessThanOrEqual(240 - item.radius - pad + 1e-6);
+    expect(item.y).toBeGreaterThanOrEqual(item.radius + pad - 1e-6);
+    expect(item.y).toBeLessThanOrEqual(240 - item.radius - pad + 1e-6);
+  }
+  for (let i = 0; i < placed.length; i++) {
+    for (let j = i + 1; j < placed.length; j++) {
+      const a = placed[i];
+      const b = placed[j];
+      if (!a || !b) continue;
+      const dist = Math.hypot(b.x - a.x, b.y - a.y);
+      expect(dist).toBeGreaterThanOrEqual(a.radius + b.radius + pad - 1);
+    }
+  }
 });

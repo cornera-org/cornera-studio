@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { hasOverlay, typing } from "../commands.ts";
 import { kilometres, metres } from "../i18n/format.ts";
 import { askSure } from "../parts/ask.tsx";
 import { NumberInput, TextInput } from "../parts/fields.tsx";
@@ -6,7 +7,15 @@ import { Icon } from "../parts/icons.tsx";
 import { colours, FONT } from "../plot/colours.ts";
 import { type Place, paintGround } from "../plot/ground.ts";
 import { Line } from "../plot/line.ts";
-import { beside, type Fit, fitRoute, nearest, spot } from "../plot/route.ts";
+import {
+  beside,
+  type Fit,
+  fitRoute,
+  nearest,
+  type PlacedLabel,
+  spot,
+  spreadLabels,
+} from "../plot/route.ts";
 import { type Paint, Surface, type SurfaceHandle } from "../plot/surface.tsx";
 import { imageOf } from "../service/images.ts";
 import type { Track } from "../service/types.ts";
@@ -62,6 +71,15 @@ function Editor({ track }: { track: Track }) {
   const { ground } = under;
   const change = (part: Partial<Track>) => void saveTrack({ ...track, ...part });
 
+  useEffect(() => {
+    const onTrackKey = (event: KeyboardEvent) => {
+      if (hasOverlay() || typing(event.target)) return;
+      if (event.key === "Escape") setAt(null);
+    };
+    window.addEventListener("keydown", onTrackKey);
+    return () => window.removeEventListener("keydown", onTrackKey);
+  }, []);
+
   const paint = useCallback<Paint>(
     (context, width, height) => {
       const theme = colours.get();
@@ -98,11 +116,28 @@ function Editor({ track }: { track: Track }) {
         context.fillStyle = colour;
         context.fill();
       };
+      const cornerLabels: { name: string; placed: PlacedLabel }[] = [];
       for (const corner of track.corners) {
         dot(corner.at, theme.accent, 5);
+        const anchor = spot(fit, x, y, corner.at);
         const label = beside(fit, x, y, corner.at, 20);
-        if (label) paintLabel(context, corner.name, ...label, ink, ground !== null);
+        if (anchor && label) {
+          cornerLabels.push({
+            name: corner.name,
+            placed: { anchor, x: label[0], y: label[1], radius: 13 },
+          });
+        }
       }
+      const placedLabels = spreadLabels(
+        cornerLabels.map((it) => it.placed),
+        width,
+        height,
+        4,
+      );
+      cornerLabels.forEach((it, index) => {
+        const pos = placedLabels[index];
+        if (pos) paintLabel(context, it.name, pos.x, pos.y, ink, ground !== null);
+      });
       track.sectors.forEach((sector, index) => {
         dot(sector, theme["lap-1"], 5);
         const label = beside(fit, x, y, sector, -20);
@@ -164,9 +199,13 @@ function Editor({ track }: { track: Track }) {
           </Surface>
         </div>
         <div className="row">
-          <span className="figure" style={{ width: 80 }}>
-            {at === null ? "–" : metres(at)}
-          </span>
+          {at === null ? (
+            <span className="quiet">{words.tracks.pickHint}</span>
+          ) : (
+            <span className="figure" style={{ width: 80 }}>
+              {metres(at)}
+            </span>
+          )}
           <button type="button" className="button" disabled={at === null} onClick={addCorner}>
             <Icon name="plus" size={14} /> {words.tracks.addCorner}
           </button>
@@ -191,17 +230,19 @@ function Editor({ track }: { track: Track }) {
             type="button"
             className="button plain toggle"
             aria-pressed={satellite}
+            title={`${words.tile.satellite} (S)`}
             onClick={() => saveSettings({ satellite: !satellite })}
           >
             {words.tile.satellite}
           </button>
         </div>
         <div className="places">
+          <span className="label">{words.tracks.corners}</span>
           <table>
             <tbody>
               {track.corners.map((corner, index) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: names change while people type
-                <tr key={index}>
+                <tr key={index} className="clickable" onClick={() => setAt(corner.at)}>
                   <td>
                     <TextInput
                       value={corner.name}
@@ -224,9 +265,10 @@ function Editor({ track }: { track: Track }) {
                       type="button"
                       className="button plain"
                       aria-label={words.common.delete}
-                      onClick={() =>
-                        change({ corners: border(track.corners.filter((it) => it !== corner)) })
-                      }
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        change({ corners: border(track.corners.filter((it) => it !== corner)) });
+                      }}
                     >
                       <Icon name="close" size={14} />
                     </button>
@@ -235,11 +277,14 @@ function Editor({ track }: { track: Track }) {
               ))}
             </tbody>
           </table>
+          <span className="label" style={{ display: "block", marginTop: 14 }}>
+            {words.tracks.sectors}
+          </span>
           <table>
             <tbody>
               {track.sectors.map((sector, index) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: sectors are their numbers
-                <tr key={index}>
+                <tr key={index} className="clickable" onClick={() => setAt(sector)}>
                   <td>S{index + 1}</td>
                   <td>
                     <NumberInput
@@ -257,9 +302,10 @@ function Editor({ track }: { track: Track }) {
                       type="button"
                       className="button plain"
                       aria-label={words.common.delete}
-                      onClick={() =>
-                        change({ sectors: track.sectors.filter((_, it) => it !== index) })
-                      }
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        change({ sectors: track.sectors.filter((_, it) => it !== index) });
+                      }}
                     >
                       <Icon name="close" size={14} />
                     </button>

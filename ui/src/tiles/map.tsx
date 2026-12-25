@@ -1,16 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { signed } from "../i18n/format.ts";
+import { number, signed } from "../i18n/format.ts";
 import { Field } from "../parts/fields.tsx";
 import { colours, FONT, lapColour, ramp } from "../plot/colours.ts";
 import { forget, nextFrame } from "../plot/frame.ts";
 import { paintGround } from "../plot/ground.ts";
 import type { Line } from "../plot/line.ts";
-import { beside, type Fit, fitRoute, nearest, spot } from "../plot/route.ts";
+import {
+  beside,
+  type Fit,
+  fitRoute,
+  nearest,
+  type PlacedLabel,
+  spot,
+  spreadLabels,
+} from "../plot/route.ts";
 import { niceRange } from "../plot/scale.ts";
 import { type Paint, Surface, type SurfaceHandle } from "../plot/surface.tsx";
 import { imageOf } from "../service/images.ts";
 import { DELTA } from "../service/lines.ts";
-import { pin, pointAt, showPart } from "../state/moves.ts";
+import { datum, pin, pointAt, showPart } from "../state/moves.ts";
 import { cursor, range, text, useStudio, useText } from "../state/studio.ts";
 import { chooseChannel } from "./channels.ts";
 import { Credit, dim, OUTLINE, paintLabel, useGround } from "./ground.tsx";
@@ -189,32 +197,130 @@ function TrackMap({ settings }: TileProps<MapSettings>) {
       context.textAlign = "center";
       context.textBaseline = "middle";
       const worst = Math.max(0.1, ...(report ?? []).map((it) => Math.abs(it.lost)));
+      const items: {
+        corner: (typeof track.corners)[number];
+        lost: number | undefined;
+        placed: PlacedLabel;
+      }[] = [];
       track.corners.forEach((corner, index) => {
         const lost = report?.[index]?.lost;
-        const radius = lost === undefined ? 0 : 13 + 15 * Math.sqrt(Math.abs(lost) / worst);
-        const at = beside(fit, x, y, corner.at, radius ? radius + 9 : 19);
-        if (!at) return;
+        const anchor = spot(fit, x, y, corner.at);
+        const radius = lost === undefined ? 13 : 13 + 15 * Math.sqrt(Math.abs(lost) / worst);
+        const at = beside(fit, x, y, corner.at, lost === undefined ? 19 : radius + 9);
+        if (!anchor || !at) return;
+        items.push({ corner, lost, placed: { anchor, x: at[0], y: at[1], radius } });
+      });
+      const resolved = spreadLabels(
+        items.map((it) => it.placed),
+        width,
+        height,
+        4,
+      );
+      // Pass 1: leader lines and apex dots underneath every circle.
+      items.forEach(({ lost }, index) => {
+        const item = resolved[index];
+        if (!item || lost === undefined) return;
+        const { anchor, x: lx, y: ly, radius } = item;
+        if (Math.hypot(lx - anchor[0], ly - anchor[1]) > radius + 6) {
+          context.beginPath();
+          context.moveTo(anchor[0], anchor[1]);
+          context.lineTo(lx, ly);
+          context.strokeStyle = ground ? "rgb(255 255 255 / 0.65)" : theme.muted;
+          context.lineWidth = 1;
+          context.stroke();
+          context.beginPath();
+          context.arc(anchor[0], anchor[1], 3, 0, 2 * Math.PI);
+          context.fillStyle = ink;
+          context.fill();
+        }
+      });
+      // Pass 2: circles and corner labels on top so text stays crisp.
+      items.forEach(({ corner, lost }, index) => {
+        const item = resolved[index];
+        if (!item) return;
+        const { x: lx, y: ly, radius } = item;
         if (lost !== undefined) {
           context.beginPath();
-          context.arc(at[0], at[1], radius, 0, 2 * Math.PI);
+          context.arc(lx, ly, radius, 0, 2 * Math.PI);
           context.fillStyle = lost > 0.02 ? theme.bad : lost < -0.02 ? theme.good : theme.muted;
           context.globalAlpha = 0.92;
           context.fill();
           context.globalAlpha = 1;
           context.fillStyle = theme.surface;
-          context.fillText(corner.name, at[0], radius > ROOMY ? at[1] - 6 : at[1]);
-          if (radius > ROOMY) context.fillText(signed(lost, 2), at[0], at[1] + 8);
+          context.fillText(corner.name, lx, radius > ROOMY ? ly - 6 : ly);
+          if (radius > ROOMY) context.fillText(signed(lost, 2), lx, ly + 8);
         } else {
-          paintLabel(
-            context,
-            corner.name,
-            at[0],
-            at[1],
-            ground ? ink : theme.muted,
-            ground !== null,
-          );
+          paintLabel(context, corner.name, lx, ly, ground ? ink : theme.muted, ground !== null);
         }
       });
+
+      // Track map colorbar / delta legend in bottom-left corner.
+      if (colour && value && scale && width >= 180 && height >= 160) {
+        context.font = '500 10.5px "JetBrains Mono", ui-monospace, monospace';
+        const pillBg = ground ? "rgb(0 0 0 / 0.65)" : theme.surface;
+        const pillText = ground ? "#fff" : theme.text;
+        if (colour === DELTA && laps.length >= 2) {
+          const faster = words.tile.faster;
+          const slower = words.tile.slower;
+          const w1 = context.measureText(faster).width;
+          const w2 = context.measureText(slower).width;
+          const pw = 10 + 10 + w1 + 12 + 10 + w2 + 10;
+          const px = 10;
+          const py = height - 30;
+          context.fillStyle = pillBg;
+          context.globalAlpha = 0.9;
+          context.beginPath();
+          context.roundRect(px, py, pw, 20, 5);
+          context.fill();
+          context.globalAlpha = 1;
+          context.strokeStyle = ground ? "rgb(255 255 255 / 0.2)" : theme.line;
+          context.lineWidth = 1;
+          context.stroke();
+          context.fillStyle = theme.good;
+          context.beginPath();
+          context.arc(px + 11, py + 10, 3.5, 0, 2 * Math.PI);
+          context.fill();
+          context.fillStyle = pillText;
+          context.textAlign = "left";
+          context.textBaseline = "middle";
+          context.fillText(faster, px + 19, py + 10.5);
+          const x2 = px + 19 + w1 + 12;
+          context.fillStyle = theme.bad;
+          context.beginPath();
+          context.arc(x2 + 3.5, py + 10, 3.5, 0, 2 * Math.PI);
+          context.fill();
+          context.fillStyle = pillText;
+          context.fillText(slower, x2 + 11, py + 10.5);
+        } else if (colour !== DELTA) {
+          const barW = 100;
+          const padX = 8;
+          const pw = barW + padX * 2;
+          const px = 10;
+          const py = height - 40;
+          context.fillStyle = pillBg;
+          context.globalAlpha = 0.9;
+          context.beginPath();
+          context.roundRect(px, py, pw, 30, 5);
+          context.fill();
+          context.globalAlpha = 1;
+          context.strokeStyle = ground ? "rgb(255 255 255 / 0.2)" : theme.line;
+          context.lineWidth = 1;
+          context.stroke();
+          context.fillStyle = pillText;
+          context.textBaseline = "top";
+          context.textAlign = "left";
+          context.fillText(number(scale[0], look.decimals), px + padX, py + 5);
+          context.textAlign = "right";
+          const maxLabel = [number(scale[1], look.decimals), look.unit].filter(Boolean).join(" ");
+          context.fillText(maxLabel, px + pw - padX, py + 5);
+          const segs = 24;
+          const segW = barW / segs;
+          for (let i = 0; i < segs; i++) {
+            context.fillStyle = ramp(i / (segs - 1));
+            context.fillRect(px + padX + i * segW, py + 19, segW + 0.5, 5);
+          }
+        }
+      }
     },
     [
       x,
@@ -225,6 +331,9 @@ function TrackMap({ settings }: TileProps<MapSettings>) {
       colour,
       value,
       scale,
+      look,
+      words.tile.faster,
+      words.tile.slower,
       track,
       axis,
       report,
@@ -247,7 +356,14 @@ function TrackMap({ settings }: TileProps<MapSettings>) {
       mark.hidden = !at;
       if (at) mark.style.transform = `translate(${at[0]}px, ${at[1]}px)`;
     });
-  }, [laps, xs, ys]);
+    const datumMark = over.current?.querySelector<HTMLElement>(".datum-marker");
+    if (datumMark) {
+      const refPlace = datum.get();
+      const at = fit && refPlace !== null && x && y ? spot(fit, x, y, refPlace) : null;
+      datumMark.hidden = !at;
+      if (at) datumMark.style.transform = `translate(${at[0]}px, ${at[1]}px)`;
+    }
+  }, [laps, xs, ys, x, y]);
 
   // The markers go where the new painting has the track.
   const paintAll = useCallback<Paint>(
@@ -260,7 +376,11 @@ function TrackMap({ settings }: TileProps<MapSettings>) {
 
   useEffect(() => {
     const soon = () => nextFrame(follow);
-    const stops = [cursor.subscribe(soon), range.subscribe(() => surface.current?.draw())];
+    const stops = [
+      cursor.subscribe(soon),
+      datum.subscribe(soon),
+      range.subscribe(() => surface.current?.draw()),
+    ];
     return () => {
       for (const stop of stops) stop();
       forget(follow);
@@ -307,6 +427,7 @@ function TrackMap({ settings }: TileProps<MapSettings>) {
               hidden
             />
           ))}
+          <i className="datum-marker" hidden />
         </div>
         <Credit {...under} />
       </Surface>
@@ -366,7 +487,7 @@ function Options({ settings, configure }: TileProps<MapSettings>) {
       {settings.colour && (
         <button
           type="button"
-          className="button plain"
+          className="button plain align-start"
           onClick={() => configure({ colour: undefined })}
         >
           {words.tile.plain}

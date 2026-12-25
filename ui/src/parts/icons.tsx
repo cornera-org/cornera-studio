@@ -20,6 +20,16 @@ const PATHS = {
   close: "M5 5l10 10M15 5L5 15",
   more: "M10 5h.01M10 10h.01M10 15h.01",
   down: "M5 8l5 5 5-5",
+  up: "M5 12l5-5 5 5",
+  sidebar: "M3 4h14v12H3zM8 4v12",
+  search: "M9 4a5 5 0 1 0 0 10 5 5 0 0 0 0-10M13 13l4 4",
+  keyboard: "M2.5 5.5h15v9h-15zM6 8.5h.01M9 8.5h.01M12 8.5h.01M15 8.5h.01M6.5 11.5h7",
+  fit: "M4 8V4h4M16 8V4h-4M4 12v4h4M16 12v4h-4",
+  play: "M6 4.5l10 5.5-10 5.5z",
+  pause: "M6 4.5h3v11H6zM11 4.5h3v11h-3z",
+  maximize: "M4 9V4h5M16 9V4h-5M16 11v5h-5M4 11v5h5",
+  minimize: "M9 4v5H4M11 4v5h5M11 16v-5h5M9 16v-5H4",
+  back: "M12 5l-5 5 5 5M7 10h9",
 } as const;
 
 export type IconName = keyof typeof PATHS;
