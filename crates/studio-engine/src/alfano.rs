@@ -146,17 +146,17 @@ pub fn read_folder(folder: &Path) -> Result<Found> {
             let lap_start = cursor_time;
             let lap_end = cursor_time + duration;
             laps.push((lap_start, lap_end));
-            for i in start_row..n {
+            for (i, row) in parsed.rows.iter().enumerate().skip(start_row) {
                 times.push(lap_start + duration * (i as f64 / (n - 1) as f64));
-                push_mapped_row(&mut raw_cols, &col_map, &parsed.rows[i]);
+                push_mapped_row(&mut raw_cols, &col_map, row);
             }
             cursor_time = lap_end;
             joints.push(times.len() - 1);
         } else {
             let step = 1.0 / summary.sample_rate;
-            for i in start_row..n {
+            for (i, row) in parsed.rows.iter().enumerate().skip(start_row) {
                 times.push(cursor_time + i as f64 * step);
-                push_mapped_row(&mut raw_cols, &col_map, &parsed.rows[i]);
+                push_mapped_row(&mut raw_cols, &col_map, row);
             }
             cursor_time += n.saturating_sub(1) as f64 * step;
         }
