@@ -12,6 +12,7 @@ use std::fs::{self, File};
 use std::io::{self, BufWriter};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 use studio_engine::catalog::Converter;
 use studio_engine::{Catalog, Choice, Lap, Session, World, alfano, foreign};
@@ -26,6 +27,8 @@ const FILES: &str = "files";
 const DELETED: &str = "deleted.json";
 /// Of the archives that this program makes. Inside, it is an ordinary zip.
 pub const ARCHIVE: &str = "zip";
+/// How many archives may be in one another. One could contain itself.
+const NESTED: u8 = 3;
 /// How much two sources may differ on a lap time and still mean the same lap.
 const SAME_LAP: f64 = 0.1;
 
@@ -294,7 +297,7 @@ impl Library {
     pub fn import(&self, paths: &[PathBuf], catalog: &Catalog, tracks: &Tracks) -> Imported {
         let mut imported = Imported::default();
         for path in paths {
-            if let Err(error) = self.import_one(path, catalog, tracks, &mut imported) {
+            if let Err(error) = self.import_one(path, catalog, tracks, &mut imported, 0) {
                 let name = path.file_name().unwrap_or(path.as_os_str());
                 let name = name.to_string_lossy().into_owned();
                 imported.failed.push((name, error));
@@ -309,6 +312,7 @@ impl Library {
         catalog: &Catalog,
         tracks: &Tracks,
         imported: &mut Imported,
+        nested: u8,
     ) -> Result<()> {
         let extension = path
             .extension()
@@ -320,31 +324,52 @@ impl Library {
             .find(|it| it.extensions.contains(&extension));
         if path.is_dir() {
             let mut found = Vec::new();
-            recordings(path, &mut found)?;
-            if found.is_empty() {
-                return Err(Error::NotARecording);
+            recordings(path, catalog, &mut found)?;
+            let count = |it: &Imported| it.added.len() + it.known.len() + it.failed.len();
+            let before = count(imported);
+            for from in found {
+                let taken = if from.is_dir() {
+                    self.take(&from, catalog, tracks, imported)
+                } else {
+                    self.import_one(&from, catalog, tracks, imported, nested)
+                };
+                match taken {
+                    // A folder may have anything else in it, too.
+                    Ok(()) | Err(Error::NotARecording) => {}
+                    Err(error) => {
+                        let name = from.file_name().unwrap_or_default().to_string_lossy();
+                        imported.failed.push((name.into_owned(), error));
+                    }
+                }
             }
-            for files in found {
-                self.take(&files, catalog, tracks, imported)?;
+            if count(imported) == before {
+                return Err(Error::NotARecording);
             }
             Ok(())
         } else if extension == ARCHIVE {
+            let mut archive = ZipArchive::new(File::open(path)?)?;
+            let any = archive
+                .file_names()
+                .any(|it| it.is_ok_and(|it| wanted(Path::new(&*it), catalog)));
+            if nested == NESTED || !any {
+                return Err(Error::NotARecording);
+            }
             let folder = self.workspace()?;
-            ZipArchive::new(File::open(path)?)?.extract(&folder.0)?;
-            self.import_one(&folder.0, catalog, tracks, imported)
+            archive.extract(&folder.0)?;
+            self.import_one(&folder.0, catalog, tracks, imported, nested + 1)
         } else if let Some(converter) = converter {
             let folder = self.workspace()?;
             convert(converter, path, &folder.0)?;
-            self.take(std::slice::from_ref(&folder.0), catalog, tracks, imported)
+            self.take(&folder.0, catalog, tracks, imported)
         } else {
-            self.take(&[path.to_owned()], catalog, tracks, imported)
+            self.take(path, catalog, tracks, imported)
         }
     }
 
     /// Copies one session.
     fn take(
         &self,
-        files: &[PathBuf],
+        from: &Path,
         catalog: &Catalog,
         tracks: &Tracks,
         imported: &mut Imported,
@@ -352,32 +377,30 @@ impl Library {
         let folder = self.workspace()?;
         let inside = folder.0.join(FILES);
         fs::create_dir_all(&inside)?;
-        for from in files {
-            if from.is_dir() {
-                copy(from, &inside)?;
-            } else {
-                let name = from.file_name().ok_or(Error::NotARecording)?;
-                fs::copy(from, inside.join(name))?;
-            }
+        if from.is_dir() {
+            copy(from, &inside)?;
+        } else {
+            let name = from.file_name().ok_or(Error::NotARecording)?;
+            fs::copy(from, inside.join(name))?;
         }
         // One of this program's own archives brings what people wrote, too.
-        let own = files[0].ancestors().skip(1).take(2).find_map(|it| {
+        let own = from.ancestors().skip(1).take(2).find_map(|it| {
             let id = it.file_name()?.to_str().filter(|it| check_id(it).is_ok())?;
             Some((id.to_owned(), store::read::<About>(&it.join(ABOUT))?))
         });
         let (id, mut about) = own.map_or((None, About::default()), |(id, it)| (Some(id), it));
         let session = Session::open(&inside, catalog, &about.choice())?;
         if about.created == 0.0 {
-            about.created = session.created.unwrap_or_else(|| modified(&files[0]));
+            about.created = session.created.unwrap_or_else(|| modified(from));
             about.local_time = session.local_time && session.created.is_some();
         }
         if about.name.is_empty() {
             if let Some(name) = session.name.as_deref().filter(|it| !it.is_empty()) {
                 about.name = name.to_owned();
-            } else if files[0].is_file() {
-                let name = files[0].file_stem().unwrap_or_default();
+            } else if from.is_file() {
+                let name = from.file_stem().unwrap_or_default();
                 about.name = name.to_string_lossy().into_owned();
-                let own = files[0].extension().is_some_and(|it| it == "ocf");
+                let own = from.extension().is_some_and(|it| it == "ocf");
                 if own && about.name.parse::<u64>().is_ok() {
                     // That is the number of a part, not the name of a session.
                     about.name.clear();
@@ -401,8 +424,11 @@ impl Library {
 
     /// A folder on the same disk that is gone afterwards.
     fn workspace(&self) -> Result<Workspace> {
+        // The clock of a browser stands still for a while, so there is a number, too.
+        static COUNT: AtomicU64 = AtomicU64::new(0);
         let now = SystemTime::now().duration_since(UNIX_EPOCH);
-        let name = format!(".new-{}", now.unwrap_or_default().as_nanos());
+        let now = now.unwrap_or_default().as_nanos();
+        let name = format!(".new-{now}-{}", COUNT.fetch_add(1, Ordering::Relaxed));
         let path = self.path.join(name);
         fs::create_dir_all(&path)?;
         Ok(Workspace(path))
@@ -457,27 +483,42 @@ fn put(archive: &mut ZipWriter<BufWriter<File>>, folder: &Path, name: &str) -> R
     Ok(())
 }
 
+fn stream(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|it| it == "ocf" || it == "avro")
+}
+
+/// Whether the name is one of something to import.
+fn wanted(path: &Path, catalog: &Catalog) -> bool {
+    let extension = path.extension().unwrap_or_default();
+    let extension = extension.to_string_lossy().to_lowercase();
+    let mut converters = catalog.converters.iter();
+    stream(path)
+        || foreign::reads(path)
+        || extension == ARCHIVE
+        || converters.any(|it| it.extensions.contains(&extension))
+}
+
 /// The outermost folders that are one session each: with streams in them, or in
-/// their own folders. Files of other programs are sessions of their own.
-fn recordings(folder: &Path, found: &mut Vec<Vec<PathBuf>>) -> Result<()> {
+/// their own folders. Archives and files of other programs come one by one.
+fn recordings(folder: &Path, catalog: &Catalog, found: &mut Vec<PathBuf>) -> Result<()> {
     let mut entries: Vec<PathBuf> = fs::read_dir(folder)?
         .map(|it| Ok(it?.path()))
         .collect::<io::Result<_>>()?;
     entries.sort();
-    let stream = |it: &PathBuf| it.extension().is_some_and(|it| it == "ocf" || it == "avro");
     let streams = |it: &PathBuf| {
         let inside = fs::read_dir(it).into_iter().flatten().flatten();
         it.is_dir() && inside.map(|it| it.path()).any(|it| stream(&it))
     };
     if entries.iter().any(|it| stream(it) || streams(it)) || alfano::is_folder(folder) {
-        found.push(vec![folder.to_owned()]);
+        found.push(folder.to_owned());
         return Ok(());
     }
     for path in entries {
         if path.is_dir() {
-            recordings(&path, found)?;
-        } else if foreign::reads(&path) {
-            found.push(vec![path]);
+            recordings(&path, catalog, found)?;
+        } else if wanted(&path, catalog) {
+            found.push(path);
         }
     }
     Ok(())

@@ -576,6 +576,53 @@ fn devices_send_their_recordings() {
 }
 
 #[test]
+fn imports_the_archives_in_a_folder() {
+    use std::io::Write;
+
+    fn pack(files: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for (name, content) in files {
+            let options = zip::write::SimpleFileOptions::default();
+            zip.start_file(*name, options).unwrap();
+            zip.write_all(content).unwrap();
+        }
+        zip.finish().unwrap().into_inner()
+    }
+
+    let [first, second, third] =
+        [10.0, 20.0, 30.0].map(|lat| logged(&circuit(), [lat, 60.0], true));
+    let folder = [
+        ("a.zip", pack(&[("a.csv", &first)])),
+        ("broken.zip", b"not one".to_vec()),
+        ("more/b.zip", pack(&[("in/b.csv", &second)])),
+        ("other.zip", pack(&[("photo.jpg", b"")])),
+        ("photo.jpg", Vec::new()),
+        (
+            "shared.zip",
+            pack(&[("c.zip", &pack(&[("c.csv", &third)]))]),
+        ),
+    ];
+    let studio = Studio::new();
+    let sessions = studio.path.join("sessions");
+    std::fs::create_dir_all(sessions.join("more")).unwrap();
+    for (name, content) in &folder {
+        std::fs::write(sessions.join(name), content).unwrap();
+    }
+
+    let import = |path| studio.json(&json!({ "do": "import", "paths": [path] }));
+    let imported = import(&sessions);
+    assert_eq!(imported["added"].as_array().unwrap().len(), 3, "{imported}");
+    let failed = imported["failed"].as_array().unwrap();
+    assert_eq!(failed.len(), 1, "{imported}");
+    assert_eq!(failed[0][0], "broken.zip");
+    assert_eq!(import(&sessions)["known"].as_array().unwrap().len(), 3);
+
+    std::fs::remove_file(sessions.join("more/b.zip")).unwrap();
+    let nothing = import(&sessions.join("more"));
+    assert_eq!(nothing["failed"][0][0], "more", "{nothing}");
+}
+
+#[test]
 fn imports_an_alfano_archive() {
     use std::io::Write;
 
