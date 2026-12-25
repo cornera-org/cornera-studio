@@ -78,6 +78,8 @@ export interface Studio {
   chord: string | null;
   palette: boolean;
   notice: { text: string; bad: boolean } | null;
+  /** Just imported, and probably in the library twice now. */
+  alike: string[];
 }
 
 const NO_CATALOG: Catalog = {
@@ -132,6 +134,7 @@ export const useStudio = create<Studio>(() => ({
   chord: null,
   palette: false,
   notice: null,
+  alike: [],
 }));
 
 const { getState: get, setState: set } = useStudio;
@@ -537,6 +540,9 @@ export async function importFiles(paths: string[]) {
   const more = why.length > 4 ? [`+ ${why.splice(3).length}`] : [];
   if (why.length > 0) notify([...why, ...more].join("\n"), true);
   else if (done.added.length === 0) notify(words.known);
+  // These stay in view, for people to say which ones to keep.
+  set({ alike: done.alike });
+  if (done.alike.length > 0) return;
   const only = [...done.added, ...done.known];
   if (only.length === 1 && only[0]) void open(only[0]);
 }

@@ -577,6 +577,7 @@ export function LibraryScreen() {
   const extensions = useStudio((state) => state.extensions);
   const [filter, setFilter] = useState(NO_FILTER);
   const [marked, setMarked] = useState<Set<string>>(new Set());
+  const alike = useStudio((state) => state.alike);
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const [edited, setEdited] = useState<SessionInfo | null>(null);
   const [over, setOver] = useState(false);
@@ -590,6 +591,11 @@ export function LibraryScreen() {
       }),
     [],
   );
+
+  useEffect(() => {
+    if (alike.length > 0) setMarked(new Set(alike));
+  }, [alike]);
+  const twice = marked.size > 0 && [...marked].every((it) => alike.includes(it));
 
   const sessions = useMemo(() => Object.values(byId), [byId]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: names of tracks can be searched
@@ -686,7 +692,8 @@ export function LibraryScreen() {
         {marked.size > 0 && (
           <div className="selection-bar">
             <span className="grow">
-              <b className="figure">{marked.size}</b> {words.library.selected}
+              <b className="figure">{marked.size}</b>{" "}
+              {twice ? words.library.alike : words.library.selected}
             </span>
             <button
               type="button"

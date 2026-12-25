@@ -94,6 +94,8 @@ pub struct Imported {
     pub added: Vec<String>,
     /// Already in the library.
     pub known: Vec<String>,
+    /// Of the added ones, those that are probably in the library twice now.
+    pub alike: Vec<String>,
     /// Names of the others, and why.
     pub failed: Vec<(String, Error)>,
 }
@@ -418,8 +420,21 @@ impl Library {
         fs::rename(&folder.0, self.path.join(&id))?;
         lock(&self.sessions).insert(id.clone(), about);
         self.summarize(&id, session, catalog, tracks)?;
+        if self.has_alike(&id) {
+            imported.alike.push(id.clone());
+        }
         imported.added.push(id);
         Ok(())
+    }
+
+    /// Whether another one is probably the same drive, from other files.
+    fn has_alike(&self, id: &str) -> bool {
+        let sessions = lock(&self.sessions);
+        let Some(this) = sessions.get(id) else {
+            return false;
+        };
+        let mut others = sessions.iter().filter(|(other, _)| *other != id);
+        others.any(|(_, it)| alike(this, it))
     }
 
     /// A folder on the same disk that is gone afterwards.
@@ -609,6 +624,35 @@ fn agree(given: &[Lap], cut: Vec<Lap>) -> Vec<Lap> {
         })
     };
     cut.into_iter().map(own).collect()
+}
+
+/// Whether both are probably the same drive: exported twice, or in two formats.
+/// Two loggers in one car differ by more than this.
+fn alike(a: &About, b: &About) -> bool {
+    const DAY: f64 = 86_400.0;
+    let apart = (a.created - b.created).abs();
+    let (Some(one), Some(other)) = (&a.summary, &b.summary) else {
+        return false;
+    };
+    if apart > DAY || one.track != other.track || one.simulated != other.simulated {
+        return false;
+    }
+    let close = |a: f64, b: f64, most: f64| (a - b).abs() <= most;
+    let speeds = one.top_speed.zip(other.top_speed);
+    if apart < 60.0
+        && close(one.duration, other.duration, 0.05)
+        && speeds.is_none_or(|(a, b)| close(a, b, 0.1))
+    {
+        return true;
+    }
+    // One of them may lack the beginning or the end.
+    let times = |it: &Summary| -> Vec<f64> { it.laps.iter().map(|it| it.end - it.start).collect() };
+    let (mut few, mut many) = (times(one), times(other));
+    if few.len() > many.len() {
+        std::mem::swap(&mut few, &mut many);
+    }
+    let same = |part: &[f64]| part.iter().zip(&few).all(|(a, b)| close(*a, *b, 0.02));
+    few.len() >= 3 && many.windows(few.len()).any(same)
 }
 
 fn modified(path: &Path) -> f64 {

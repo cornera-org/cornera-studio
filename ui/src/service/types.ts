@@ -72,6 +72,10 @@ export type Imported = { added: Array<string>,
  */
 known: Array<string>,
 /**
+ * Of the added ones, those that are probably in the library twice now.
+ */
+alike: Array<string>,
+/**
  * Names of the others, and why.
  */
 failed: Array<[string, Error]>, };

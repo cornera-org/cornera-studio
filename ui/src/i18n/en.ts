@@ -58,6 +58,7 @@ export const en = {
     noTrack: "No track",
     notes: "Notes",
     selected: "selected",
+    alike: "probably here twice",
     simulated: "Sim",
     start: "Start",
     topSpeed: "Top speed",

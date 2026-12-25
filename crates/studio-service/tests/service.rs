@@ -576,6 +576,36 @@ fn devices_send_their_recordings() {
 }
 
 #[test]
+fn finds_sessions_that_are_probably_twice() {
+    let studio = Studio::new();
+    let import = |name: &str, file: &[u8]| {
+        let path = studio.path.join(name);
+        std::fs::write(&path, file).unwrap();
+        studio.json(&json!({ "do": "import", "paths": [path] }))
+    };
+    let whole = logged(&circuit(), [30.0, 60.0], true);
+    let first = import("first.csv", &whole);
+    assert_eq!(first["alike"], json!([]), "{first}");
+    let laps = studio.session(first["added"][0].as_str().unwrap())["laps"].clone();
+    assert!(laps.as_array().unwrap().len() >= 3, "{laps}");
+
+    // The same file is known, and under another name it is alike.
+    assert_eq!(import("first.csv", &whole)["alike"], json!([]));
+    let renamed = import("renamed.csv", &whole);
+    assert_eq!(renamed["alike"], renamed["added"], "{renamed}");
+    assert_eq!(renamed["added"].as_array().unwrap().len(), 1);
+    // One that goes on for less long after the last lap.
+    let end = whole.len() - whole.len() / 100;
+    let end = end + whole[end..].iter().position(|it| *it == b'\n').unwrap() + 1;
+    let shorter = import("shorter.csv", &whole[..end]);
+    assert_eq!(shorter["alike"], shorter["added"], "{shorter}");
+
+    // The same times at another place are another drive.
+    let elsewhere = import("elsewhere.csv", &logged(&circuit(), [40.0, 60.0], true));
+    assert_eq!(elsewhere["alike"], json!([]), "{elsewhere}");
+}
+
+#[test]
 fn imports_the_archives_in_a_folder() {
     use std::io::Write;
 

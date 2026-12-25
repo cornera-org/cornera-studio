@@ -60,6 +60,7 @@ export const fr: Dictionary = {
     noTrack: "Sans circuit",
     notes: "Notes",
     selected: "sélectionnées",
+    alike: "probablement en double",
     simulated: "Simu",
     start: "Début",
     topSpeed: "Vitesse max",
