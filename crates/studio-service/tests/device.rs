@@ -198,10 +198,13 @@ fn a_virtual_device() {
         "fingerprint": part(&receiver, "f"),
         "name": part(&receiver, "n"),
     });
-    unit.request("upload.server.set", &server);
+    // A cut takes what is not on the disk yet. Copies made before it would have
+    // more than the device, so these wait for the disk, and the server for after.
+    unit.run("sync");
     unit.tool(&["stop"]);
     unit.tool(&["start"]);
     unit.tool(&["wait", "300"]);
+    unit.request("upload.server.set", &server);
     let arrived = wait("the upload", 120, || {
         let start = other.json(&json!({ "do": "start" }));
         let id = start["sessions"][0]["id"].as_str()?.to_owned();
