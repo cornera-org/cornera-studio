@@ -629,7 +629,7 @@ dependencies = [
 
 [[package]]
 name = "cornera-studio"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "studio-service",
  "tauri",
@@ -3577,7 +3577,7 @@ checksum = "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f"
 
 [[package]]
 name = "studio-engine"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "crc32fast",
  "flate2",
@@ -3591,7 +3591,7 @@ dependencies = [
 
 [[package]]
 name = "studio-link"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "getrandom 0.4.4",
  "http-body-util",
@@ -3612,7 +3612,7 @@ dependencies = [
 
 [[package]]
 name = "studio-service"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "reqwest",
  "serde",
@@ -3628,7 +3628,7 @@ dependencies = [
 
 [[package]]
 name = "studio-web"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "serde_json",
  "studio-service",
