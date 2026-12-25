@@ -15,6 +15,9 @@ const MIN_TURN: f64 = 15.0;
 const MIN_BETWEEN: f64 = 40.0;
 /// How much longer or shorter than the track a lap may be.
 const TOLERANCE: f64 = 0.08;
+/// Over this much of its end, a learned lap is led to where it began. GPS drifts
+/// by metres during a lap, and a kink there would turn the finish line.
+const CLOSING: f64 = 150.0;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -53,6 +56,8 @@ impl Track {
         if count < 20 {
             return None;
         }
+        let (first, last) = (points[0], points[points.len() - 1]);
+        let closing = CLOSING.min(length / 2.0);
         let even: Vec<(f64, Point)> = (0..count)
             .map(|index| {
                 let place = length * index as f64 / count as f64;
@@ -61,7 +66,10 @@ impl Track {
                     .min(along.len() - 1);
                 let part = (place - along[next - 1]) / (along[next] - along[next - 1]);
                 let moment = time[next - 1] + part * (time[next] - time[next - 1]);
-                (moment, between(points[next - 1], points[next], part))
+                let point = between(points[next - 1], points[next], part);
+                let share = ((place - length) / closing + 1.0).max(0.0);
+                let closed = [0, 1].map(|it| point[it] + share * (first[it] - last[it]));
+                (moment, closed)
             })
             .collect();
         let smooth = |index: usize| {
@@ -314,4 +322,36 @@ fn find_corners(line: &Line, speeds: &[f64]) -> Vec<Corner> {
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn drift_during_a_lap_does_not_turn_the_finish_line() {
+        // A circle that ends 8 metres beside its beginning.
+        let count = 600;
+        let turn = |index: usize| std::f64::consts::TAU * index as f64 / f64::from(count);
+        let place = |index: usize| {
+            let radius = 160.0 + 8.0 * index as f64 / f64::from(count);
+            [radius * turn(index).cos(), radius * turn(index).sin()]
+        };
+        let points: Vec<Point> = (0..=count as usize).map(place).collect();
+        let path = Path {
+            frame: Frame::new(48.0, 0.2),
+            time: (0..=count).map(|it| f64::from(it) / 10.0).collect(),
+            speed: vec![17.0; points.len()],
+            points,
+        };
+        let lap = Lap {
+            number: 1,
+            start: 0.0,
+            end: 60.0,
+        };
+        let track = Track::from_lap("id".into(), "Name".into(), &path, &lap).unwrap();
+        let gate = track.measured().unwrap().gate().unwrap();
+        let off = gate.direction[0].atan2(gate.direction[1]).to_degrees();
+        assert!(off.abs() < 6.0, "{off} degrees");
+    }
 }

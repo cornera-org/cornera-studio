@@ -1,0 +1,36 @@
+{
+  "channels": {
+    "temp_1": { "name": { "en": "Temperature 1", "fr": "Température 1", "de": "Temperatur 1", "it": "Temperatura 1", "es": "Temperatura 1" }, "unit": "°C", "decimals": 1 },
+    "temp_2": { "name": { "en": "Temperature 2", "fr": "Température 2", "de": "Temperatur 2", "it": "Temperatura 2", "es": "Temperatura 2" }, "unit": "°C", "decimals": 1 },
+    "temp_3": { "name": { "en": "Temperature 3", "fr": "Température 3", "de": "Temperatur 3", "it": "Temperatura 3", "es": "Temperatura 3" }, "unit": "°C", "decimals": 1 },
+    "temp_4": { "name": { "en": "Temperature 4", "fr": "Température 4", "de": "Temperatur 4", "it": "Temperatura 4", "es": "Temperatura 4" }, "unit": "°C", "decimals": 1 },
+    "egt": { "name": { "en": "Exhaust temperature", "fr": "Température échappement", "de": "Abgastemperatur", "it": "Temperatura scarico", "es": "Temperatura de escape" }, "unit": "°C", "decimals": 0 },
+    "lambda": { "name": { "en": "Lambda", "fr": "Lambda", "de": "Lambda", "it": "Lambda", "es": "Lambda" }, "unit": "", "decimals": 2 }
+  },
+  "fields": {
+    "alfano.speed_gps": { "channel": "speed" },
+    "alfano.speed_rear": { "channel": "wheel_speed" },
+    "alfano.speed_sensor": { "channel": "wheel_speed" },
+    "alfano.orientation": { "channel": "heading" },
+    "alfano.gf_y": { "channel": "accel_x" },
+    "alfano.gf_x": { "channel": "accel_y" },
+    "alfano.gf_z": { "channel": "accel_z" },
+    "alfano.t1": { "channel": "temp_1" },
+    "alfano.t2": { "channel": "temp_2" },
+    "alfano.t3": { "channel": "temp_3" },
+    "alfano.t4": { "channel": "temp_4" },
+    "alfano.volant": { "channel": "steering" },
+    "alfano.accel": { "channel": "throttle" },
+    "alfano.frein": { "channel": "brake" },
+    "alfano.vbattery": { "channel": "battery" },
+    "*.latacc": { "channel": "accel_y" },
+    "*.lat_acc": { "channel": "accel_y" },
+    "*.lateral_acc": { "channel": "accel_y" },
+    "*.lateral_acceleration": { "channel": "accel_y" },
+    "*.lonacc": { "channel": "accel_x" },
+    "*.lon_acc": { "channel": "accel_x" },
+    "*.longitudinal_acc": { "channel": "accel_x" },
+    "*.longitudinal_acceleration": { "channel": "accel_x" },
+    "*.exhaust": { "channel": "egt" }
+  }
+}

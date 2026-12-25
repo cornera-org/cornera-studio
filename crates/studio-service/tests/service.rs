@@ -574,3 +574,178 @@ fn devices_send_their_recordings() {
     );
     assert!(http.get(&root).send().is_err(), "it still answers");
 }
+
+#[test]
+fn imports_an_alfano_archive() {
+    use std::io::Write;
+
+    let line = circuit();
+    let [lat0, lon0] = [31.5, 58.5];
+    let step_s = 0.1;
+    let laps = 3usize;
+    let n = line.len();
+    let lap_ms = (n as f64 * step_s * 1000.0).round() as u32;
+
+    let studio = Studio::new();
+    let archive = {
+        let path = studio.path.join("alfano_test.zip");
+        let file = std::fs::File::create(&path).unwrap();
+        let mut zip = zip::ZipWriter::new(file);
+        let opts = zip::write::SimpleFileOptions::default();
+
+        let mut sn = String::from(
+            "14-10-2026,10:53,04,1234,*P* TEST  CIRCUIT,DRIVER,00,',30,'',00,ALFANO 6,END,1,0, ,\
+             no delete partiel,,10,NOT USED,FREE,14-10-2026,10:53,*P* TEST  CIRCUIT,DRIVER,NOT USED,NOT USED\n\
+             lap,time lap,time partiel 1\n",
+        );
+        let out_n = 20usize;
+        let out_ms = (out_n as f64 * step_s * 1000.0).round() as u32;
+        sn += &format!("1,{out_ms},{out_ms}\n");
+        for lap in 2..=laps + 1 {
+            sn += &format!("{lap},{lap_ms},{lap_ms}\n");
+        }
+        zip.start_file("SN1234_TEST.csv", opts).unwrap();
+        zip.write_all(sn.as_bytes()).unwrap();
+
+        let header = "Partiel,RPM,Speed GPS,T1,T2,Gf. X,Gf. Y,Orientation,Gear,Speed rear,\
+                      RPM 1 20Hz,RPM 2 50Hz,RPM 3 50Hz,RPM 4 50Hz,RPM 5 50Hz,Lat.,Lon.,Altitude\n";
+        // Where laps meet, the logger puts a point to the side of the track.
+        let write_row = |csv: &mut String, idx: usize| {
+            let [x, y] = line[idx % n];
+            let side = if idx.is_multiple_of(n) { 12.0 } else { 0.0 };
+            let [nx, ny] = line[(idx + 1) % n];
+            let (aside_x, aside_y) = (side * (ny - y), side * (x - nx));
+            let step = (nx - x).hypot(ny - y);
+            let lat = lat0 + (y + aside_y / step) / 111_320.0;
+            let lon = lon0 + (x + aside_x / step) / (111_320.0 * lat.to_radians().cos());
+            let speed_kmh = ((nx - x).hypot(ny - y) / step_s * 3.6).max(50.0);
+            let way = (nx - x).atan2(ny - y);
+            let hdg = way.to_degrees().rem_euclid(360.0);
+            let rpm = 9000 + (idx * 25) % 4000;
+            *csv += &format!(
+                "1,{rpm},{:.0},420,0,1020,980,{:.0},0,0,{},{},{},{},{},{:.0},{:.0},510\n",
+                speed_kmh * 10.0,
+                hdg * 100.0,
+                rpm + 5,
+                rpm + 10,
+                rpm + 15,
+                rpm + 20,
+                rpm + 25,
+                lat * 1e6,
+                lon * 1e6
+            );
+        };
+
+        // LAP_1: short out-lap ending at the finish line.
+        let mut out_csv = String::from(header);
+        for idx in (n - out_n)..=n {
+            write_row(&mut out_csv, idx);
+        }
+        zip.start_file("LAP_1_TEST.csv", opts).unwrap();
+        zip.write_all(out_csv.as_bytes()).unwrap();
+
+        // LAP_2..=4: three full flying laps.
+        for lap in 2..=laps + 1 {
+            let mut csv = String::from(header);
+            for idx in 0..=n {
+                write_row(&mut csv, idx);
+            }
+            zip.start_file(format!("LAP_{lap}_TEST.csv"), opts).unwrap();
+            zip.write_all(csv.as_bytes()).unwrap();
+        }
+
+        // LAP_5: untimed in-lap after the last crossing.
+        let mut in_csv = String::from(header);
+        for idx in 0..=15 {
+            write_row(&mut in_csv, idx);
+        }
+        zip.start_file(format!("LAP_{}_TEST.csv", laps + 2), opts)
+            .unwrap();
+        zip.write_all(in_csv.as_bytes()).unwrap();
+        zip.finish().unwrap();
+        std::fs::read(&path).unwrap()
+    };
+
+    let id = studio.import("alfano_test.zip", &archive);
+    let start = studio.json(&json!({ "do": "start" }));
+    assert_eq!(start["sessions"].as_array().unwrap().len(), 1);
+    let session = studio.session(&id);
+    assert_eq!(session["name"], "DRIVER · FREE");
+    assert_eq!(session["simulated"], false);
+    assert_eq!(session["laps"].as_array().unwrap().len(), laps);
+    assert_eq!(session["created"], 1_791_975_180.0); // 10:53, wherever that was.
+    assert_eq!(session["local_time"], true);
+
+    let track = &studio.tracks()[0];
+    assert_eq!(track["name"], "TEST CIRCUIT");
+    assert_eq!(track["simulated"], false);
+    assert_eq!(session["track"], track["id"]);
+
+    let detail = studio.json(&json!({ "do": "open", "id": id }));
+    let channels: Vec<&Value> = detail["channels"].as_array().unwrap().iter().collect();
+    let ids: Vec<&str> = channels
+        .iter()
+        .map(|it| it["id"].as_str().unwrap())
+        .collect();
+    for wanted in [
+        "speed",
+        "rpm",
+        "temp_1",
+        "accel_x",
+        "accel_y",
+        "heading",
+        "altitude",
+        "math.long_g",
+        "math.lat_g",
+    ] {
+        assert!(ids.contains(&wanted), "{wanted} in {ids:?}");
+    }
+    for dropped in ["temp_2", "gear", "wheel_speed"] {
+        assert!(!ids.contains(&dropped), "unexpected {dropped} in {ids:?}");
+    }
+    let rpm = channels.iter().find(|it| it["id"] == "rpm").unwrap();
+    assert!((rpm["rate"].as_f64().unwrap() - 50.0).abs() < 2.0, "{rpm}");
+
+    let (_, lines) = studio.series(&id, 1, "distance", &["speed", "temp_1", "accel_x"]);
+    assert!(top(&lines[0]) > 50.0);
+    assert!((top(&lines[1]) - 42.0).abs() < 0.1);
+    assert!((top(&lines[2]) - 0.20).abs() < 0.01);
+
+    // Export and re-import round-trip.
+    let exported = studio.path.join("roundtrip.zip");
+    studio.json(&json!({ "do": "export_sessions", "ids": [id], "path": exported }));
+    let other = Studio::new();
+    let imported = other.json(&json!({ "do": "import", "paths": [exported] }));
+    assert_eq!(imported["added"], json!([id]));
+    assert_eq!(other.session(&id)["laps"], session["laps"]);
+}
+
+#[test]
+fn imports_an_ada_excel_csv() {
+    let csv = "\
+Lap;Time Lap;Strip;Time Strip;Absolute Time;Time;Distance;RPM;Speed GPS;T1;T2;Gf. X;Gf. Y;Orientation;Speed rear;Lat.;Lon.;Altitude;UTC time : 144141.00
+1;0.04;1;0.02;0;0;0;4,120;52.6;42.5;0;0.02;-0.19;17,082;0;52.3017693;-106.6489868;515;
+;;;;0.01;0.01;0.15;4,173;52.7;42.6;0;0.02;-0.18;17,090.4;0;52.3017693;-106.6489868;515;
+;;;;0.02;0.02;0.29;4,231;52.7;42.7;0;0.02;-0.18;17,098.8;0;52.3017693;-106.6489868;515;
+;;;;0.03;0.03;0.44;4,228;52.8;42.8;0;0.01;-0.17;17,099;0;52.3017693;-106.6489868;515;
+2;0.03;1;0.01;0.04;0;0;4,586;56.7;43.0;0;0.02;-0.20;17,069;0;52.3017693;-106.6489944;514;
+;;;;0.05;0.01;0.20;4,600;56.8;43.1;0;0.02;-0.20;17,070;0;52.3017693;-106.6489944;514;
+;;;;0.06;0.02;0.35;4,610;56.9;43.2;0;0.02;-0.20;17,071;0;52.3017693;-106.6489944;514;
+";
+    let studio = Studio::new();
+    let id = studio.import("ada_export.csv", csv.as_bytes());
+    let detail = studio.json(&json!({ "do": "open", "id": id }));
+    let ids: Vec<&str> = detail["channels"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|it| it["id"].as_str().unwrap())
+        .collect();
+    for wanted in ["speed", "rpm", "temp_1", "accel_x", "accel_y", "heading"] {
+        assert!(ids.contains(&wanted), "{wanted} in {ids:?}");
+    }
+    let (_, lines) = studio.series(&id, 0, "time", &["speed", "accel_x", "heading"]);
+    assert!((top(&lines[0]) - 56.9).abs() < 0.1);
+    assert!((top(&lines[1]) - 0.20).abs() < 0.01);
+    assert!((top(&lines[2]) - 170.99).abs() < 0.05);
+}

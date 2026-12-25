@@ -64,8 +64,8 @@ The app itself only knows a few IDs: `latitude`, `longitude`, `speed` and
 ## fields
 
 What a recording calls a channel: `stream.field`, or `*.field` for any stream.
-The stream is the name of the Avro schema, or `aim`, `csv`, `gpx`, `vbo` or
-`acreplay`. Names
+The stream is the name of the Avro schema, or `aim`, `alfano`, `csv`, `gpx`,
+`vbo` or `acreplay`. Names
 are in lower case with `_` for everything else, so "Oil Temp" is `oil_temp`. A
 field that is called like a channel is that channel.
 

@@ -225,6 +225,7 @@ pub fn read(bytes: &[u8], catalog: &Catalog, choice: &Choice) -> Option<Found> {
             world,
             placed: known.is_some(),
         }),
+        ..Found::default()
     })
 }
 

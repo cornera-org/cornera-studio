@@ -6,8 +6,8 @@ Windows and macOS, with a mouse or a touch screen, and as a web page:
 **[studio.cornera.net](https://studio.cornera.net)**.
 
 - Reads the recordings of Cornera's loggers as they are, over the network or
-  from a folder, and also AiM's XRK and XRZ files, CSV (such as from RaceStudio,
-  with its laps), GPX and VBO.
+  from a folder, and also AiM's XRK and XRZ files, Alfano exports (zip and
+  CSV), CSV (such as from RaceStudio, with its laps), GPX and VBO.
 - Replays of Assetto Corsa lie on the real track, next to real laps. They are
   marked, and never count as the best. A track of a mod is found by its shape,
   once you drove the real one.
@@ -105,7 +105,11 @@ The line of the example's circuit is from [OpenStreetMap](https://www.openstreet
 [Wikidata](https://www.wikidata.org) (CC0). Where the tracks of games are on earth
 (`worlds.json`) was worked out from OpenStreetMap, too, and is under the same license.
 What is known about AiM's files comes from [libxrk](https://github.com/m3rlin45/libxrk)
-(MIT). The credits of aerial images are shown with them.
+(MIT), and about Alfano's exports from
+[OpenSourceRacingAnalytics](https://github.com/henrikingo/OpenSourceRacingAnalytics)
+(Apache-2.0) and
+[DovesDataViewer](https://github.com/TheAngryRaven/DovesDataViewer) (GPL-3.0).
+The credits of aerial images are shown with them.
 
 ## License
 

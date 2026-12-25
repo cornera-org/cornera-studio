@@ -55,6 +55,7 @@ impl Tracks {
         path: &Path,
         given: &[Lap],
         game: Option<&str>,
+        hint: Option<&str>,
     ) -> Option<(String, Vec<Lap>)> {
         let usable = self.all().into_iter();
         let usable = usable.filter(|it| game.is_some() || !it.simulated);
@@ -73,7 +74,7 @@ impl Tracks {
         known
             .max_by_key(|(track, laps)| (laps.len(), !track.simulated))
             .map(|(track, laps)| (track.id, laps))
-            .or_else(|| self.learn(path, given, game))
+            .or_else(|| self.learn(path, given, game, hint))
     }
 
     /// Where a game's track is, if nobody has told: on the known one with the
@@ -95,9 +96,17 @@ impl Tracks {
             .find_map(|it| World::matching(&points, &it))
     }
 
-    fn learn(&self, path: &Path, given: &[Lap], game: Option<&str>) -> Option<(String, Vec<Lap>)> {
+    fn learn(
+        &self,
+        path: &Path,
+        given: &[Lap],
+        game: Option<&str>,
+        hint: Option<&str>,
+    ) -> Option<(String, Vec<Lap>)> {
         let best = best(path, given)?;
-        let name = circuit(path, &best);
+        // What the logger calls it is better than the nearest one that is known.
+        let name = hint.map(str::to_owned);
+        let name = name.or_else(|| circuit(path, &best));
         let name = name.unwrap_or_else(|| game.unwrap_or_default().to_owned());
         let mut track = Track::from_lap(self.free_id(&name), name, path, &best)?;
         track.simulated = game.is_some();

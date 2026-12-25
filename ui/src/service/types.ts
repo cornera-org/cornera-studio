@@ -36,6 +36,10 @@ export type SessionInfo = { id: string, name: string, notes: string, vehicle: st
  */
 created: number,
 /**
+ * Then it is the time of day at the place, as if that was UTC.
+ */
+local_time: boolean,
+/**
  * In seconds.
  */
 duration: number,

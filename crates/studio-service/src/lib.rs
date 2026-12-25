@@ -129,6 +129,8 @@ pub struct SessionInfo {
     pub track: Option<String>,
     /// Unix time in seconds.
     pub created: f64,
+    /// Then it is the time of day at the place, as if that was UTC.
+    pub local_time: bool,
     /// In seconds.
     pub duration: f64,
     /// In metres, if the recording has places.
@@ -545,6 +547,7 @@ impl Service {
             device: about.device.clone(),
             track: summary.track,
             created: about.created,
+            local_time: about.local_time,
             duration: summary.duration,
             distance: summary.distance,
             top_speed: summary.top_speed.map(|it| it * factor),

@@ -1,5 +1,6 @@
 //! A recorded session: all of its channels, read from the files as they came.
 
+use crate::alfano;
 use crate::avro::{self, Column, Table};
 use crate::catalog::Catalog;
 use crate::channel::Channel;
@@ -21,6 +22,12 @@ pub struct Session {
     pub created: Option<f64>,
     /// As the recording has them: start and end, in seconds since it began.
     pub laps: Vec<(f64, f64)>,
+    /// Session name from the recording, if any.
+    pub name: Option<String>,
+    /// Track name hint from the recording, if any.
+    pub track: Option<String>,
+    /// `created` is the time of day at the place, as if that was UTC.
+    pub local_time: bool,
     /// If it was a game.
     pub simulation: Option<Simulation>,
 }
@@ -31,7 +38,8 @@ impl Session {
     pub fn open(folder: &FilePath, catalog: &Catalog, choice: &Choice) -> Result<Self> {
         let mut streams = Vec::new();
         let mut others = Vec::new();
-        find(folder, &mut streams, &mut others)?;
+        let mut alfano_dirs = Vec::new();
+        find(folder, &mut streams, &mut others, &mut alfano_dirs)?;
         // Every file is on its own, and a motion sensor has many.
         let files: Vec<&PathBuf> = streams.iter().flatten().collect();
         let mut parts = each(&files, |it| load(it)).into_iter();
@@ -39,7 +47,21 @@ impl Session {
             .iter()
             .filter_map(|it| join(parts.by_ref().take(it.len()).flatten().flatten()))
             .collect();
-        let (mut laps, mut simulation) = (Vec::new(), None);
+        let (mut laps, mut name, mut track, mut simulation) = (Vec::new(), None, None, None);
+        let mut local_time = false;
+        for path in &alfano_dirs {
+            let Ok(found) = alfano::read_folder(path) else {
+                continue;
+            };
+            tables.extend(found.tables);
+            if laps.is_empty() {
+                laps = found.laps;
+            }
+            name = name.or(found.name);
+            track = track.or(found.track);
+            local_time |= found.local_time;
+            simulation = simulation.or(found.simulation);
+        }
         for path in &others {
             let Ok(found) = foreign::read(path, catalog, choice) else {
                 continue;
@@ -48,14 +70,23 @@ impl Session {
             if laps.is_empty() {
                 laps = found.laps;
             }
+            name = name.or(found.name);
+            track = track.or(found.track);
+            local_time |= found.local_time;
             simulation = simulation.or(found.simulation);
         }
         let mut session = Self::from_tables(tables, catalog);
+        session.local_time = local_time;
         if let Some(path) = session.path() {
             // Not from the grid to the line, or until the recording ended.
             laps.retain(|(start, end)| distance(path.at(*start), path.at(*end)) < AROUND);
         }
-        (session.laps, session.simulation) = (laps, simulation);
+        (
+            session.laps,
+            session.name,
+            session.track,
+            session.simulation,
+        ) = (laps, name, track, simulation);
         if session.channels.is_empty() {
             return Err(Error::NotARecording);
         }
@@ -197,7 +228,12 @@ fn find(
     folder: &FilePath,
     streams: &mut Vec<Vec<PathBuf>>,
     others: &mut Vec<PathBuf>,
+    alfano_dirs: &mut Vec<PathBuf>,
 ) -> Result<()> {
+    if alfano::is_folder(folder) {
+        alfano_dirs.push(folder.to_owned());
+        return Ok(());
+    }
     let mut entries = std::fs::read_dir(folder)?
         .map(|it| Ok(it?.path()))
         .collect::<Result<Vec<_>>>()?;
@@ -209,7 +245,7 @@ fn find(
     let mut files = Vec::new();
     for path in entries {
         if path.is_dir() {
-            find(&path, streams, others)?;
+            find(&path, streams, others, alfano_dirs)?;
         } else if path
             .extension()
             .is_some_and(|it| it == "ocf" || it == "avro")

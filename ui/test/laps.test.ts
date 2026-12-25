@@ -4,6 +4,7 @@ import { border, trackLines } from "../src/screens/tracks.tsx";
 import { difference } from "../src/service/lines.ts";
 import type { SessionDetail, SessionInfo } from "../src/service/types.ts";
 import { bestLap, record, rivals, theoreticalBest } from "../src/state/laps.ts";
+import { arrived } from "../src/state/studio.ts";
 import { countBins } from "../src/tiles/plots.tsx";
 
 const line = (step: number, ...values: number[]) => new Line(step, new Float32Array(values));
@@ -72,4 +73,14 @@ test("shares of a histogram", () => {
   expect(countBins(speed, null, 0, 10, 3)).toEqual([25, 50, 25]);
   const condition = line(1, 0, 1, 1, 0, 1);
   expect(countBins(speed, condition, 0, 10, 3)).toEqual([0, 100, 0]);
+});
+
+test("a time of day without a zone is shown as it is", () => {
+  const created = Date.UTC(2026, 9, 14, 10, 53) / 1000;
+  const [local, exact] = [true, false].map((local_time) => {
+    const it = { id: "a", created, local_time } as SessionInfo;
+    return new Date((arrived([it]).a?.created ?? 0) * 1000);
+  });
+  expect(local?.getHours()).toBe(10);
+  expect(exact?.getTime()).toBe(created * 1000);
 });

@@ -28,6 +28,12 @@ pub struct Found {
     pub tables: Vec<Table>,
     /// As the file has them: start and end, in seconds since the beginning.
     pub laps: Vec<(f64, f64)>,
+    /// Session name from the recording, if any.
+    pub name: Option<String>,
+    /// Track name hint from the recording, if any.
+    pub track: Option<String>,
+    /// Its time of day is that of the place, and nobody knows which zone.
+    pub local_time: bool,
     pub simulation: Option<Simulation>,
 }
 
@@ -84,7 +90,7 @@ fn text(bytes: Vec<u8>, kind: &str, catalog: &Catalog) -> Option<Found> {
         .unwrap_or_else(|it| it.as_bytes().iter().map(|it| char::from(*it)).collect());
     let text = text.trim_start_matches('\u{feff}');
     match kind {
-        "csv" => csv(text, catalog),
+        "csv" => crate::alfano::read_csv(text).or_else(|| csv(text, catalog)),
         "gpx" => gpx(text).map(Found::from),
         "vbo" => vbo(text).map(Found::from),
         _ => None,
@@ -148,7 +154,7 @@ fn unit(text: &str) -> Option<&str> {
     Unit::parse(text).map(|_| text)
 }
 
-fn split_line(line: &str, separator: char) -> Vec<String> {
+pub(crate) fn split_line(line: &str, separator: char) -> Vec<String> {
     let mut cells = vec![String::new()];
     let mut quoted = false;
     for letter in line.chars() {
@@ -248,7 +254,7 @@ fn csv(text: &str, catalog: &Catalog) -> Option<Found> {
             columns,
         }],
         laps: beacons.windows(2).map(|it| (it[0], it[1])).collect(),
-        simulation: None,
+        ..Found::default()
     })
 }
 

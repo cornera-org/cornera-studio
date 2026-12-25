@@ -14,12 +14,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 use studio_engine::catalog::Converter;
-use studio_engine::{Catalog, Choice, Lap, Session, World, foreign};
+use studio_engine::{Catalog, Choice, Lap, Session, World, alfano, foreign};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 /// A new one makes every summary come again.
-const SUMMARY: u32 = 2;
+const SUMMARY: u32 = 3;
 const ABOUT: &str = "session.json";
 const FILES: &str = "files";
 /// The IDs of sessions that came from a device and were deleted here.
@@ -37,6 +37,8 @@ pub struct About {
     pub vehicle: Option<String>,
     /// Unix time in seconds.
     pub created: f64,
+    /// Then it is the time of day at the place, as if that was UTC.
+    pub local_time: bool,
     /// The logger that it comes from, if that is known.
     pub device: Option<String>,
     /// As the logger timed them: start and end, in seconds since the beginning.
@@ -206,6 +208,7 @@ impl Library {
         let about = About {
             name,
             created: about.created,
+            local_time: about.local_time,
             car,
             ..About::default()
         };
@@ -238,9 +241,14 @@ impl Library {
         let given = numbered(timed, session.end());
         let path = session.path();
         let game = session.simulation.as_ref();
-        let found = path
-            .as_ref()
-            .and_then(|it| tracks.recognize(it, &given, game.map(|it| it.track.as_str())));
+        let found = path.as_ref().and_then(|it| {
+            tracks.recognize(
+                it,
+                &given,
+                game.map(|it| it.track.as_str()),
+                session.track.as_deref(),
+            )
+        });
         let (track, laps) = match found {
             Some((track, cut)) => (Some(track), agree(&given, cut)),
             None => (None, given),
@@ -361,14 +369,19 @@ impl Library {
         let session = Session::open(&inside, catalog, &about.choice())?;
         if about.created == 0.0 {
             about.created = session.created.unwrap_or_else(|| modified(&files[0]));
+            about.local_time = session.local_time && session.created.is_some();
         }
-        if about.name.is_empty() && files[0].is_file() {
-            let name = files[0].file_stem().unwrap_or_default();
-            about.name = name.to_string_lossy().into_owned();
-            let own = files[0].extension().is_some_and(|it| it == "ocf");
-            if own && about.name.parse::<u64>().is_ok() {
-                // That is the number of a part, not the name of a session.
-                about.name.clear();
+        if about.name.is_empty() {
+            if let Some(name) = session.name.as_deref().filter(|it| !it.is_empty()) {
+                about.name = name.to_owned();
+            } else if files[0].is_file() {
+                let name = files[0].file_stem().unwrap_or_default();
+                about.name = name.to_string_lossy().into_owned();
+                let own = files[0].extension().is_some_and(|it| it == "ocf");
+                if own && about.name.parse::<u64>().is_ok() {
+                    // That is the number of a part, not the name of a session.
+                    about.name.clear();
+                }
             }
         }
         let id = match id {
@@ -456,7 +469,7 @@ fn recordings(folder: &Path, found: &mut Vec<Vec<PathBuf>>) -> Result<()> {
         let inside = fs::read_dir(it).into_iter().flatten().flatten();
         it.is_dir() && inside.map(|it| it.path()).any(|it| stream(&it))
     };
-    if entries.iter().any(|it| stream(it) || streams(it)) {
+    if entries.iter().any(|it| stream(it) || streams(it)) || alfano::is_folder(folder) {
         found.push(vec![folder.to_owned()]);
         return Ok(());
     }
@@ -542,17 +555,19 @@ fn numbered(laps: &[(f64, f64)], end: f64) -> Vec<Lap> {
         .collect()
 }
 
-/// The logger's laps, if they are the same ones, so that everybody shows the
-/// same times.
+/// The logger's own times of the laps that it has too, so that everybody shows
+/// the same ones.
 fn agree(given: &[Lap], cut: Vec<Lap>) -> Vec<Lap> {
-    let same = |(a, b): (&Lap, &Lap)| {
-        (a.start - b.start).abs() < SAME_LAP && (a.end - b.end).abs() < SAME_LAP
+    let same =
+        |a: &Lap, b: &Lap| (a.start - b.start).abs() < SAME_LAP && (a.end - b.end).abs() < SAME_LAP;
+    let own = |lap: Lap| {
+        let found = given.iter().find(|it| same(it, &lap));
+        found.map_or(lap, |it| Lap {
+            number: lap.number,
+            ..*it
+        })
     };
-    if given.len() == cut.len() && given.iter().zip(&cut).all(same) {
-        given.to_vec()
-    } else {
-        cut
-    }
+    cut.into_iter().map(own).collect()
 }
 
 fn modified(path: &Path) -> f64 {

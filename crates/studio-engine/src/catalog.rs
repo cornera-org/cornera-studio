@@ -7,10 +7,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 
-const BUILT_IN: [&str; 5] = [
+const BUILT_IN: [&str; 6] = [
     include_str!("../catalog/standard.json"),
     include_str!("../catalog/cornera.json"),
     include_str!("../catalog/aim.json"),
+    include_str!("../catalog/alfano.json"),
     include_str!("../catalog/imagery.json"),
     include_str!("../catalog/worlds.json"),
 ];

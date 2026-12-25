@@ -146,6 +146,19 @@ export const revision = new Signal(0);
 const byId = <T extends { id: string }>(items: T[]): Record<string, T> =>
   Object.fromEntries(items.map((it) => [it.id, it]));
 
+/** Sessions as they arrive. Some loggers only know the time of day at the place,
+ * and people were there: it is taken as one of this computer's zone. */
+export function arrived(sessions: SessionInfo[]): Record<string, SessionInfo> {
+  const real = (it: SessionInfo) => {
+    if (!it.local_time) return it;
+    const there = new Date(it.created * 1000);
+    const [year, month, day] = [there.getUTCFullYear(), there.getUTCMonth(), there.getUTCDate()];
+    const clock = [there.getUTCHours(), there.getUTCMinutes(), there.getUTCSeconds()] as const;
+    return { ...it, created: new Date(year, month, day, ...clock).getTime() / 1000 };
+  };
+  return byId(sessions.map(real));
+}
+
 export function languageOf(state: Studio): Language {
   return state.settings.language ?? systemLanguage();
 }
@@ -204,7 +217,7 @@ export async function start() {
     switch (event.is) {
       case "sessions": {
         const open = get().details;
-        set({ sessions: { ...get().sessions, ...byId(event.sessions) } });
+        set({ sessions: { ...get().sessions, ...arrived(event.sessions) } });
         // Their laps may be others now.
         if (event.sessions.some((it) => open[it.id])) renew();
         break;
@@ -233,7 +246,7 @@ export async function start() {
   const workbooks = saved.length > 0 ? saved : [defaultWorkbook(text())];
   set({
     ready: true,
-    sessions: byId(begun.sessions),
+    sessions: arrived(begun.sessions),
     tracks: byId(begun.tracks),
     vehicles: begun.vehicles,
     formulas: begun.formulas,
