@@ -1,0 +1,42 @@
+name: Page
+
+# Puts the newest release on https://studio.cornera.net, once its draft is
+# published. Started by hand, it takes the branch or tag that is chosen.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency: page
+
+jobs:
+  page:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends just
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip1
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: npm ci
+        working-directory: ui
+      - run: just page
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ui/dist-web
+      - id: deployment
+        uses: actions/deploy-pages@v4

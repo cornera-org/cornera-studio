@@ -2,7 +2,8 @@
 
 Analysis of recordings from data loggers, for motorcycles and cars: laps, traces,
 track map, corner by corner comparison and calculated channels. For Linux,
-Windows and macOS, with a mouse or a touch screen, and as a web page.
+Windows and macOS, with a mouse or a touch screen, and as a web page:
+**[studio.cornera.net](https://studio.cornera.net)**.
 
 - Reads the recordings of Cornera's loggers as they are, over the network or
   from a folder, and also AiM's XRK and XRZ files, CSV (such as from RaceStudio,
@@ -38,14 +39,17 @@ From the [releases](https://github.com/cornera-org/studio/releases):
 
 ### As a web page
 
-`just page` puts Studio into `ui/dist-web`: files that any web server can offer,
-in any folder, over HTTPS. There is no server behind it. Recordings are analysed
-and kept in the browser and go nowhere else. Once it was open, it also opens
-without a network, and on a phone or tablet it can be put on the home screen.
+[studio.cornera.net](https://studio.cornera.net) needs no installation. There is no
+server behind it: recordings are analysed and kept in the browser and go nowhere
+else. Once it was open, it also opens without a network, and on a phone or tablet
+it can be put on the home screen.
 
 It does all that the app does, except for what needs the local network: finding
 loggers and copying from them. A browser may delete what a page keeps, so export
 what matters.
+
+`just page` puts it into `ui/dist-web`: files that any web server can offer, in any
+folder, over HTTPS.
 
 ## Data
 
@@ -92,6 +96,7 @@ a real one. CI does that, too.
 | `crates/studio-web`, `ui/web/` | The web page that connects the two: the same service as WebAssembly, and the small system it runs on. |
 
 A tag such as `v0.1.0` builds the installers and puts them into a draft release.
+Publishing that also puts the version on studio.cornera.net.
 
 ## Sources
 
